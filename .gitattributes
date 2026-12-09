@@ -1,0 +1,22 @@
+# Normalize text files for clean cross-platform diffs
+* text=auto eol=lf
+
+*.gd text
+*.tscn text
+*.tres text
+*.godot text
+*.cfg text
+*.import text
+*.uid text
+*.md text
+*.py text
+
+# Explicit binary assets
+*.png binary
+*.webp binary
+*.jpg binary
+*.ogv binary
+*.ogg binary
+*.mp3 binary
+*.wav binary
+*.svg text

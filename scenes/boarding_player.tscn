@@ -1,0 +1,128 @@
+[gd_scene load_steps=14 format=3]
+
+[ext_resource type="Script" path="res://scripts/boarding_player.gd" id="1_player_script"]
+[ext_resource type="Texture2D" path="res://assets/sprites/boarding/hero_idle.png" id="2_idle"]
+[ext_resource type="Texture2D" path="res://assets/sprites/boarding/hero_run1.png" id="3_run1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/boarding/hero_run2.png" id="4_run2"]
+[ext_resource type="Texture2D" path="res://assets/sprites/boarding/hero_run3.png" id="9_run3"]
+[ext_resource type="Texture2D" path="res://assets/sprites/boarding/hero_run4.png" id="10_run4"]
+[ext_resource type="Texture2D" path="res://assets/sprites/boarding/hero_jump.png" id="5_jump"]
+[ext_resource type="Texture2D" path="res://assets/sprites/boarding/hero_dodge.png" id="6_dodge"]
+[ext_resource type="Texture2D" path="res://assets/sprites/boarding/hero_attack1.png" id="7_atk1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/boarding/hero_attack2.png" id="8_atk2"]
+[ext_resource type="AudioStream" path="res://assets/sfx/sword_slash.wav" id="11_sfx_slash"]
+[ext_resource type="AudioStream" path="res://assets/sfx/jump.wav" id="12_sfx_jump"]
+[ext_resource type="AudioStream" path="res://assets/sfx/dodge.wav" id="13_sfx_dodge"]
+[ext_resource type="AudioStream" path="res://assets/sfx/land.wav" id="14_sfx_land"]
+[ext_resource type="AudioStream" path="res://assets/sfx/sword_hit.wav" id="15_sfx_hit"]
+
+[sub_resource type="SpriteFrames" id="SpriteFrames_hero"]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("7_atk1")
+}, {
+"duration": 1.6,
+"texture": ExtResource("8_atk2")
+}],
+"loop": false,
+"name": &"attack",
+"speed": 11.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("6_dodge")
+}],
+"loop": true,
+"name": &"dodge",
+"speed": 5.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("2_idle")
+}],
+"loop": true,
+"name": &"idle",
+"speed": 5.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("5_jump")
+}],
+"loop": true,
+"name": &"jump",
+"speed": 5.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("3_run1")
+}, {
+"duration": 1.0,
+"texture": ExtResource("4_run2")
+}, {
+"duration": 1.0,
+"texture": ExtResource("9_run3")
+}, {
+"duration": 1.0,
+"texture": ExtResource("10_run4")
+}],
+"loop": true,
+"name": &"run",
+"speed": 10.0
+}]
+
+[sub_resource type="CapsuleShape2D" id="CapsuleShape2D_body"]
+radius = 16.0
+height = 82.0
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_sword"]
+size = Vector2(68, 64)
+
+[node name="BoardingPlayer" type="CharacterBody2D"]
+collision_layer = 2
+collision_mask = 1
+script = ExtResource("1_player_script")
+
+[node name="Visual" type="Node2D" parent="."]
+
+[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="Visual"]
+texture_filter = 6
+position = Vector2(0, -56)
+scale = Vector2(0.1625, 0.1625)
+sprite_frames = SubResource("SpriteFrames_hero")
+animation = &"idle"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, -41)
+shape = SubResource("CapsuleShape2D_body")
+
+[node name="SwordHitbox" type="Area2D" parent="."]
+collision_layer = 8
+collision_mask = 4
+monitoring = false
+monitorable = false
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="SwordHitbox"]
+position = Vector2(48, -42)
+shape = SubResource("RectangleShape2D_sword")
+
+[node name="SwordSlashSFX" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("11_sfx_slash")
+volume_db = -5.0
+
+[node name="JumpSFX" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("12_sfx_jump")
+volume_db = -7.0
+
+[node name="DodgeSFX" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("13_sfx_dodge")
+volume_db = -6.0
+
+[node name="LandSFX" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("14_sfx_land")
+volume_db = -9.0
+
+[node name="HitSFX" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("15_sfx_hit")
+volume_db = -4.0
+max_polyphony = 4

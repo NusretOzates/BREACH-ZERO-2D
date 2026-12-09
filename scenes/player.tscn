@@ -1,0 +1,137 @@
+[gd_scene format=3 uid="uid://x0bbv1uh14jq"]
+
+[ext_resource type="Script" uid="uid://diw1ygcd0mdqe" path="res://scripts/player.gd" id="1_player"]
+[ext_resource type="PackedScene" path="res://scenes/bullet.tscn" id="2_bullet"]
+[ext_resource type="AudioStream" uid="uid://doj88g4iakmaa" path="res://assets/sfx/shoot.wav" id="3_qhqgy"]
+[ext_resource type="AudioStream" uid="uid://cib6iradxjhyn" path="res://assets/sfx/pickup.wav" id="4_pickup_sfx"]
+[ext_resource type="PackedScene" path="res://scenes/rocket.tscn" id="5_rocket"]
+[ext_resource type="PackedScene" uid="uid://bipswfstkt4pt" path="res://scenes/explosion.tscn" id="6_explosion"]
+[ext_resource type="AudioStream" uid="uid://b75jnmsajl8hx" path="res://assets/sfx/rocket_shot.wav" id="7_rocket_shot"]
+[ext_resource type="Texture2D" path="res://assets/sprites/space/player_tier1.png" id="8_t1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/space/player_tier2.png" id="9_t2"]
+[ext_resource type="Texture2D" path="res://assets/sprites/space/player_tier3.png" id="10_t3"]
+[ext_resource type="Texture2D" path="res://assets/sprites/space/player_tier4.png" id="11_t4"]
+[ext_resource type="Texture2D" path="res://assets/sprites/space/player_tier5.png" id="12_t5"]
+[ext_resource type="Texture2D" path="res://assets/sprites/space/player_tier6.png" id="13_t6"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_body"]
+radius = 16.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_hitbox"]
+radius = 18.0
+
+[node name="Player" type="CharacterBody2D" unique_id=1500817077]
+script = ExtResource("1_player")
+bullet_scene = ExtResource("2_bullet")
+rocket_scene = ExtResource("5_rocket")
+explosion_scene = ExtResource("6_explosion")
+
+[node name="ShipVisual" type="Node2D" parent="." unique_id=927950000]
+
+[node name="ThrusterParticles" type="CPUParticles2D" parent="ShipVisual" unique_id=743565858]
+position = Vector2(-32, 0)
+amount = 20
+lifetime = 0.18
+direction = Vector2(-1, 0)
+spread = 38.02
+gravity = Vector2(0, 0)
+initial_velocity_min = 70.0
+initial_velocity_max = 140.0
+angle_min = -26.4
+scale_amount_min = 2.0
+scale_amount_max = 4.5
+color = Color(0.25, 0.85, 1, 0.85)
+
+[node name="Tier1" type="Node2D" parent="ShipVisual" unique_id=936317025]
+
+[node name="Sprite2D" type="Sprite2D" parent="ShipVisual/Tier1"]
+texture_filter = 6
+scale = Vector2(0.068, 0.068)
+texture = ExtResource("8_t1")
+
+[node name="Tier2" type="Node2D" parent="ShipVisual" unique_id=869839725]
+visible = false
+
+[node name="Sprite2D" type="Sprite2D" parent="ShipVisual/Tier2"]
+texture_filter = 6
+scale = Vector2(0.068, 0.068)
+texture = ExtResource("9_t2")
+
+[node name="Tier3" type="Node2D" parent="ShipVisual"]
+visible = false
+
+[node name="Sprite2D" type="Sprite2D" parent="ShipVisual/Tier3"]
+texture_filter = 6
+scale = Vector2(0.068, 0.068)
+texture = ExtResource("10_t3")
+
+[node name="Tier4" type="Node2D" parent="ShipVisual"]
+visible = false
+
+[node name="Sprite2D" type="Sprite2D" parent="ShipVisual/Tier4"]
+texture_filter = 6
+scale = Vector2(0.072, 0.072)
+texture = ExtResource("11_t4")
+
+[node name="Tier5" type="Node2D" parent="ShipVisual"]
+visible = false
+
+[node name="Sprite2D" type="Sprite2D" parent="ShipVisual/Tier5"]
+texture_filter = 6
+scale = Vector2(0.072, 0.072)
+texture = ExtResource("12_t5")
+
+[node name="Tier6" type="Node2D" parent="ShipVisual"]
+visible = false
+
+[node name="Sprite2D" type="Sprite2D" parent="ShipVisual/Tier6"]
+texture_filter = 6
+scale = Vector2(0.072, 0.072)
+texture = ExtResource("13_t6")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=252860355]
+shape = SubResource("CircleShape2D_body")
+
+[node name="Muzzle" type="Marker2D" parent="." unique_id=85393811]
+position = Vector2(36, 0)
+
+[node name="InvincibilityTimer" type="Timer" parent="." unique_id=1209419927]
+one_shot = true
+
+[node name="ShootTimer" type="Timer" parent="." unique_id=1726438256]
+wait_time = 0.15
+one_shot = true
+
+[node name="Hitbox" type="Area2D" parent="." unique_id=231451912]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Hitbox" unique_id=1268027989]
+shape = SubResource("CircleShape2D_hitbox")
+
+[node name="ShootSFX" type="AudioStreamPlayer" parent="." unique_id=1211502915]
+stream = ExtResource("3_qhqgy")
+volume_db = -6.367
+max_polyphony = 8
+
+[node name="DashTimer" type="Timer" parent="." unique_id=619543344]
+wait_time = 0.155
+one_shot = true
+
+[node name="DashCooldownTimer" type="Timer" parent="." unique_id=1190226323]
+one_shot = true
+
+[node name="RapidFireTimer" type="Timer" parent="." unique_id=99593581]
+wait_time = 3.0
+one_shot = true
+
+[node name="WideBulletTimer" type="Timer" parent="." unique_id=1953246179]
+wait_time = 3.0
+one_shot = true
+
+[node name="RocketShotSFX" type="AudioStreamPlayer" parent="." unique_id=600655905]
+stream = ExtResource("7_rocket_shot")
+volume_db = -7.0
+max_polyphony = 4
+
+[node name="PickupSFX" type="AudioStreamPlayer" parent="." unique_id=1949471922]
+stream = ExtResource("4_pickup_sfx")
+volume_db = -4.0

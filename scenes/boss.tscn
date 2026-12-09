@@ -1,0 +1,68 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scripts/boss.gd" id="1_boss"]
+[ext_resource type="PackedScene" path="res://scenes/enemy_bullet.tscn" id="2_ebullet"]
+[ext_resource type="PackedScene" path="res://scenes/enemy.tscn" id="3_drone"]
+[ext_resource type="Texture2D" path="res://assets/sprites/space/boss1_sentinel.png" id="4_b1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/space/boss2_crimson_charger.png" id="5_b2"]
+[ext_resource type="Texture2D" path="res://assets/sprites/space/boss3_hive_carrier.png" id="6_b3"]
+[ext_resource type="Texture2D" path="res://assets/sprites/space/boss4_prism_core.png" id="7_b4"]
+[ext_resource type="Texture2D" path="res://assets/sprites/space/boss5_apex_overlord.png" id="8_b5"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_boss"]
+radius = 38.0
+
+[node name="Boss" type="CharacterBody2D" groups=["enemies"]]
+script = ExtResource("1_boss")
+enemy_bullet_scene = ExtResource("2_ebullet")
+drone_scene = ExtResource("3_drone")
+
+[node name="AimLine" type="Line2D" parent="."]
+visible = false
+points = PackedVector2Array(0, 0, 520, 0)
+width = 3.0
+default_color = Color(1, 0.2, 0.25, 0.65)
+
+[node name="BossVisual" type="Node2D" parent="."]
+
+[node name="Boss1" type="Node2D" parent="BossVisual"]
+
+[node name="Sprite2D" type="Sprite2D" parent="BossVisual/Boss1"]
+texture_filter = 6
+scale = Vector2(0.068, 0.068)
+texture = ExtResource("4_b1")
+
+[node name="Boss2" type="Node2D" parent="BossVisual"]
+visible = false
+
+[node name="Sprite2D" type="Sprite2D" parent="BossVisual/Boss2"]
+texture_filter = 6
+scale = Vector2(0.072, 0.072)
+texture = ExtResource("5_b2")
+
+[node name="Boss3" type="Node2D" parent="BossVisual"]
+visible = false
+
+[node name="Sprite2D" type="Sprite2D" parent="BossVisual/Boss3"]
+texture_filter = 6
+scale = Vector2(0.072, 0.072)
+texture = ExtResource("6_b3")
+
+[node name="Boss4" type="Node2D" parent="BossVisual"]
+visible = false
+
+[node name="Sprite2D" type="Sprite2D" parent="BossVisual/Boss4"]
+texture_filter = 6
+scale = Vector2(0.050, 0.050)
+texture = ExtResource("7_b4")
+
+[node name="Boss5" type="Node2D" parent="BossVisual"]
+visible = false
+
+[node name="Sprite2D" type="Sprite2D" parent="BossVisual/Boss5"]
+texture_filter = 6
+scale = Vector2(0.052, 0.052)
+texture = ExtResource("8_b5")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_boss")

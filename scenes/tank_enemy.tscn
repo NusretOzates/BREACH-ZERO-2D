@@ -1,0 +1,37 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/enemy.gd" id="1_enemy"]
+[ext_resource type="Texture2D" path="res://assets/sprites/space/enemy_tank.png" id="2_tex"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_tank"]
+radius = 24.0
+
+[node name="TankEnemy" type="CharacterBody2D" groups=["enemies"]]
+script = ExtResource("1_enemy")
+speed = 95.0
+max_hp = 4
+score_value = 3
+
+[node name="TankVisual" type="Node2D" parent="."]
+
+[node name="ThrusterParticles" type="CPUParticles2D" parent="TankVisual"]
+position = Vector2(-26, 0)
+amount = 14
+lifetime = 0.22
+local_coords = false
+direction = Vector2(-1, 0)
+spread = 28.0
+gravity = Vector2(0, 0)
+initial_velocity_min = 45.0
+initial_velocity_max = 90.0
+scale_amount_min = 2.5
+scale_amount_max = 5.0
+color = Color(0.9, 0.3, 1, 0.85)
+
+[node name="Sprite2D" type="Sprite2D" parent="TankVisual"]
+texture_filter = 6
+scale = Vector2(0.036, 0.036)
+texture = ExtResource("2_tex")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_tank")

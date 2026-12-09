@@ -1,0 +1,53 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/rocket.gd" id="1_rocket"]
+[ext_resource type="PackedScene" path="res://scenes/explosion.tscn" id="2_explosion"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_rocket"]
+size = Vector2(30, 12)
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_blast"]
+radius = 95.0
+
+[node name="Rocket" type="Area2D"]
+script = ExtResource("1_rocket")
+explosion_scene = ExtResource("2_explosion")
+
+[node name="Exhaust" type="CPUParticles2D" parent="."]
+position = Vector2(-17, 0)
+amount = 22
+lifetime = 0.22
+local_coords = false
+direction = Vector2(-1, 0)
+spread = 24.0
+gravity = Vector2(0, 0)
+initial_velocity_min = 60.0
+initial_velocity_max = 130.0
+scale_amount_min = 2.5
+scale_amount_max = 5.5
+color = Color(1, 0.55, 0.15, 0.9)
+
+[node name="Fins" type="Polygon2D" parent="."]
+color = Color(0.55, 0.18, 0.78, 1)
+polygon = PackedVector2Array(-6, -5, -16, -12, -18, -5, -18, 5, -16, 12, -6, 5)
+
+[node name="Body" type="Polygon2D" parent="."]
+color = Color(0.88, 0.9, 0.96, 1)
+polygon = PackedVector2Array(8, -5, -15, -5, -15, 5, 8, 5)
+
+[node name="Warhead" type="Polygon2D" parent="."]
+color = Color(1, 0.32, 0.22, 1)
+polygon = PackedVector2Array(20, 0, 8, -6, 8, 6)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("RectangleShape2D_rocket")
+
+[node name="BlastArea" type="Area2D" parent="."]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="BlastArea"]
+shape = SubResource("CircleShape2D_blast")
+
+[node name="VisibleOnScreenNotifier2D" type="VisibleOnScreenNotifier2D" parent="."]
+rect = Rect2(-20, -12, 40, 24)
+
+[connection signal="screen_exited" from="VisibleOnScreenNotifier2D" to="." method="_on_visible_on_screen_notifier_2d_screen_exited"]

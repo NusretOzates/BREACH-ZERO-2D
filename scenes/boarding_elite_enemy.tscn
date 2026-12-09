@@ -1,0 +1,134 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://scripts/boarding_enemy.gd" id="1_enemy_script"]
+[ext_resource type="Texture2D" path="res://assets/sprites/boarding/elite_idle.png" id="2_idle"]
+[ext_resource type="Texture2D" path="res://assets/sprites/boarding/elite_run.png" id="3_run"]
+[ext_resource type="Texture2D" path="res://assets/sprites/boarding/elite_windup.png" id="4_windup"]
+[ext_resource type="Texture2D" path="res://assets/sprites/boarding/elite_attack.png" id="5_attack"]
+
+[sub_resource type="SpriteFrames" id="SpriteFrames_elite"]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("5_attack")
+}],
+"loop": false,
+"name": &"attack",
+"speed": 8.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("2_idle")
+}],
+"loop": true,
+"name": &"idle",
+"speed": 5.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("2_idle")
+}, {
+"duration": 1.0,
+"texture": ExtResource("3_run")
+}],
+"loop": true,
+"name": &"run",
+"speed": 5.5
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("4_windup")
+}],
+"loop": false,
+"name": &"windup",
+"speed": 6.0
+}]
+
+[sub_resource type="CapsuleShape2D" id="CapsuleShape2D_body"]
+radius = 22.0
+height = 98.0
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_attack"]
+size = Vector2(88, 74)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hp_bg"]
+bg_color = Color(0.1, 0.04, 0.02, 0.88)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 0.78, 0.28, 0.85)
+corner_radius_top_left = 2
+corner_radius_top_right = 2
+corner_radius_bottom_right = 2
+corner_radius_bottom_left = 2
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hp_fill"]
+bg_color = Color(1, 0.55, 0.14, 1)
+corner_radius_top_left = 2
+corner_radius_top_right = 2
+corner_radius_bottom_right = 2
+corner_radius_bottom_left = 2
+
+[node name="BoardingEliteEnemy" type="CharacterBody2D" groups=["boarding_enemies"]]
+collision_layer = 4
+collision_mask = 1
+script = ExtResource("1_enemy_script")
+max_hp = 12
+attack_damage = 2
+aggro_radius = 330.0
+patrol_distance = 52.0
+move_speed = 148.0
+attack_range = 104.0
+windup_time = 0.48
+attack_time = 0.34
+attack_cooldown = 1.15
+hurt_stagger_time = 0.14
+
+[node name="Visual" type="Node2D" parent="."]
+
+[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="Visual"]
+texture_filter = 6
+position = Vector2(0, -68)
+scale = Vector2(0.195, 0.195)
+sprite_frames = SubResource("SpriteFrames_elite")
+animation = &"idle"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, -49)
+shape = SubResource("CapsuleShape2D_body")
+
+[node name="AttackHitbox" type="Area2D" parent="."]
+collision_layer = 16
+collision_mask = 2
+monitoring = false
+monitorable = false
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="AttackHitbox"]
+position = Vector2(56, -46)
+shape = SubResource("RectangleShape2D_attack")
+
+[node name="HPBar" type="ProgressBar" parent="."]
+offset_left = -30.0
+offset_top = -142.0
+offset_right = 30.0
+offset_bottom = -132.0
+theme_override_styles/background = SubResource("StyleBoxFlat_hp_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_hp_fill")
+max_value = 12.0
+value = 12.0
+show_percentage = false
+
+[node name="AlertLabel" type="Label" parent="."]
+visible = false
+offset_left = -16.0
+offset_top = -172.0
+offset_right = 16.0
+offset_bottom = -138.0
+theme_override_colors/font_color = Color(1, 0.78, 0.2, 1)
+theme_override_colors/font_outline_color = Color(0.18, 0.02, 0.02, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 28
+text = "!"
+horizontal_alignment = 1
+vertical_alignment = 1

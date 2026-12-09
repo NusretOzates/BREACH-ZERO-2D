@@ -1,0 +1,560 @@
+extends Node2D
+## Main game controller.
+## Spawns enemies around the arena edges, tracks score, and handles Game Over / Restart.
+
+@export var enemy_scene: PackedScene
+@export var tank_enemy_scene: PackedScene
+@export var boss_scene: PackedScene
+@export var explosion_scene: PackedScene
+@export var pickup_scene: PackedScene
+@export var points_per_tier: int = 25
+@export var min_spawn_wait: float = 0.28
+@export var debug_fast_bosses: bool = false
+
+const BOSS_DEFEAT_EFFECTS := preload("res://scenes/boss_defeat_effects.tscn")
+const BOARDING_LEVEL_PATHS: Array[String] = [
+	"res://scenes/boarding_arena.tscn",
+	"res://scenes/boarding_charger.tscn",
+	"res://scenes/boarding_hive.tscn",
+	"res://scenes/boarding_prism.tscn",
+	"res://scenes/boarding_overlord.tscn",
+]
+const BOSS_INTRO_PATHS: Array[String] = [
+	"res://assets/videos/sentinel_intro.ogv",
+	"res://assets/videos/crimson_charger_intro.ogv",
+	"res://assets/videos/hive_carrier_intro.ogv",
+	"res://assets/videos/prism_core_intro.ogv",
+	"res://assets/videos/apex_overlord_intro.ogv",
+]
+const MENU_MUSIC := preload("res://assets/music/space_adventure_bpm140.ogg")
+const EARLY_MUSIC := preload("res://assets/music/brute_force_loop.mp3")
+const BOSS_MUSIC := preload("res://assets/music/empacotatron_loop.ogg")
+const LATE_MUSIC := preload("res://assets/music/fight_looped.wav")
+const BOSS_THRESHOLDS: Array[int] = [100, 250, 450, 700, 1000]
+const DEBUG_BOSS_THRESHOLDS: Array[int] = [20, 60, 110, 170, 240]
+
+const SAVE_PATH := "user://save.cfg"
+
+var score: int = 0
+var best_score: int = 0
+var _is_new_best: bool = false
+var _initial_spawn_wait: float
+var next_boss_index: int = 0
+var next_boss_score: int = BOSS_THRESHOLDS[0]
+var active_boss: Boss = null
+var active_boarding: BoardingArena = null
+var _boss_incoming := false
+var _boss_defeat_pending := false
+var _played_boss_intros: Dictionary = {}
+var _pending_wreck: Node2D = null
+var _warning_mode: String = "boss"
+var _breach_boss_name: String = ""
+var _restarting: bool = false
+
+@onready var background_layer: CanvasLayer = $BackgroundLayer
+@onready var music_player: AudioStreamPlayer = $MusicPlayer
+@onready var start_panel: Control = $OverlayHUD/StartPanel
+@onready var start_title_label: Label = $OverlayHUD/StartPanel/StartBox/Title
+@onready var start_best_label: Label = $OverlayHUD/StartPanel/StartBox/BestLabel
+@onready var start_button: Button = $OverlayHUD/StartPanel/StartBox/StartButton
+@onready var start_language_button: Button = $OverlayHUD/StartPanel/StartBox/LanguageButton
+@onready var camera: Camera2D = $Camera2D
+@onready var player: CharacterBody2D = $Player
+@onready var spawn_timer: Timer = $SpawnTimer
+@onready var pickup_spawn_timer: Timer = $PickupSpawnTimer
+@onready var score_label: Label = $HUD/ScoreLabel
+@onready var best_score_label: Label = $HUD/BestScoreLabel
+@onready var health_label: Label = $HUD/HealthLabel
+@onready var game_over_panel: VBoxContainer = $OverlayHUD/GameOverPanel
+@onready var game_over_label: Label = $OverlayHUD/GameOverPanel/GameOverLabel
+@onready var game_over_best_label: Label = $OverlayHUD/GameOverPanel/BestResultLabel
+@onready var restart_button: Button = $OverlayHUD/GameOverPanel/RestartButton
+@onready var explosion_sfx: AudioStreamPlayer = $ExplosionSFX
+@onready var boss_alarm: AudioStreamPlayer = $BossAlarm
+@onready var hit_sfx: AudioStreamPlayer = $HitSFX
+@onready var boss_bar_container: VBoxContainer = $HUD/BossBarContainer
+@onready var boss_name_label: Label = $HUD/BossBarContainer/BossNameLabel
+@onready var boss_hp_bar: ProgressBar = $HUD/BossBarContainer/BossHPBar
+@onready var warning_label: Label = $HUD/WarningLabel
+@onready var upgrade_panel: VBoxContainer = $OverlayHUD/UpgradePanel
+@onready var boss_intro_overlay: ColorRect = $OverlayHUD/BossIntroOverlay
+@onready var skip_intro_label: Label = $OverlayHUD/BossIntroOverlay/SkipLabel
+
+var _current_hp_display: int = 3
+
+
+func _ready() -> void:
+	_initial_spawn_wait = spawn_timer.wait_time
+	next_boss_score = _get_boss_thresholds()[0]
+	player.died.connect(_on_player_died)
+	player.damaged.connect(_on_player_damaged)
+	spawn_timer.timeout.connect(_on_spawn_timer_timeout)
+	pickup_spawn_timer.timeout.connect(_on_pickup_spawn_timer_timeout)
+	restart_button.pressed.connect(_on_restart_pressed)
+	upgrade_panel.upgrade_chosen.connect(_on_upgrade_chosen)
+	game_over_panel.visible = false
+	player.health_changed.connect(_on_player_health_changed)
+	start_button.pressed.connect(_on_start_pressed)
+	start_language_button.pressed.connect(Locale.toggle_language)
+	_load_best_score()
+	Locale.language_changed.connect(_on_language_changed)
+	TouchControls.touch_state_changed.connect(_on_touch_state_changed)
+	_apply_localization()
+	player.hide()
+	score_label.hide()
+	best_score_label.hide()
+	health_label.hide()
+	get_tree().paused = true
+	TouchControls.set_mode(TouchControls.Mode.HIDDEN)
+	_play_music(MENU_MUSIC)
+	start_button.grab_focus()
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(_pending_wreck) and not _pending_wreck.is_inside_tree():
+		_pending_wreck.free()
+	_pending_wreck = null
+	if Locale.language_changed.is_connected(_on_language_changed):
+		Locale.language_changed.disconnect(_on_language_changed)
+	if TouchControls.touch_state_changed.is_connected(_on_touch_state_changed):
+		TouchControls.touch_state_changed.disconnect(_on_touch_state_changed)
+
+
+func _get_boss_thresholds() -> Array[int]:
+	return DEBUG_BOSS_THRESHOLDS if debug_fast_bosses else BOSS_THRESHOLDS
+
+
+func _on_start_pressed() -> void:
+	if not start_panel.visible:
+		return
+
+	start_panel.hide()
+	player.show()
+	score_label.show()
+	best_score_label.show()
+	health_label.show()
+	get_tree().paused = false
+	TouchControls.set_mode(TouchControls.Mode.SPACE)
+	spawn_timer.start()
+	pickup_spawn_timer.start()
+	_play_music(EARLY_MUSIC)
+
+
+func _play_music(track: AudioStream) -> void:
+	if music_player.stream == track and music_player.playing:
+		return
+	music_player.stream = track
+	music_player.play()
+
+
+func _on_spawn_timer_timeout() -> void:
+	if enemy_scene == null or game_over_panel.visible or not is_instance_valid(player):
+		return
+
+	# Skor arttıkça Tank düşman çıkma ihtimali %15'ten %35'e kadar yükselir.
+	var tank_chance := clampf(0.15 + (score - 15) * 0.002, 0.15, 0.35)
+	var use_tank := score >= 15 and tank_enemy_scene != null and randf() < tank_chance
+	var chosen_scene := tank_enemy_scene if use_tank else enemy_scene
+
+	var enemy := chosen_scene.instantiate()
+	enemy.global_position = _get_random_edge_position()
+	enemy.target = player
+	# Skor arttıkça düşmanlar hem biraz hızlanır hem de daha sık doğar.
+	enemy.speed += minf(score * 2.5, 130.0)
+	enemy.defeated.connect(_on_enemy_defeated)
+	add_child(enemy)
+
+	spawn_timer.wait_time = maxf(min_spawn_wait, _initial_spawn_wait - score * 0.005)
+
+
+func _get_random_edge_position() -> Vector2:
+	var size := get_viewport_rect().size
+	var margin := 30.0
+	var side := randi() % 4
+
+	match side:
+		0: # Top edge
+			return Vector2(randf_range(0.0, size.x), -margin)
+		1: # Bottom edge
+			return Vector2(randf_range(0.0, size.x), size.y + margin)
+		2: # Left edge
+			return Vector2(-margin, randf_range(0.0, size.y))
+		_: # Right edge
+			return Vector2(size.x + margin, randf_range(0.0, size.y))
+
+
+func _on_enemy_defeated(death_position: Vector2, points: int) -> void:
+	if game_over_panel.visible:
+		return
+	_award_defeat_points(points)
+	
+	camera.shake(4.0)
+	explosion_sfx.pitch_scale = randf_range(0.85, 1.15)
+	explosion_sfx.play()
+	
+	if explosion_scene:
+		var explosion := explosion_scene.instantiate()
+		explosion.global_position = death_position
+		add_child.call_deferred(explosion)
+
+	_check_boss_threshold()
+
+
+func _award_defeat_points(points: int) -> void:
+	score += points
+	score_label.text = Locale.t("score") % score
+	if score > best_score:
+		best_score = score
+		_is_new_best = true
+		_save_best_score()
+		best_score_label.text = Locale.t("best_score") % best_score
+	if is_instance_valid(player):
+		player.set_ship_tier(score / maxi(points_per_tier, 1))
+		player.on_enemy_killed()
+
+
+func _check_boss_threshold() -> bool:
+	if _boss_incoming or _boss_defeat_pending or active_boss != null:
+		return false
+	if upgrade_panel.visible or game_over_panel.visible:
+		return false
+	if score < next_boss_score or boss_scene == null or not is_instance_valid(player):
+		return false
+
+	_boss_incoming = true
+	spawn_timer.stop()
+	warning_label.show()
+	boss_alarm.play()
+	get_tree().create_timer(boss_alarm.stream.get_length(), false).timeout.connect(_spawn_boss)
+	return true
+
+
+func _spawn_boss() -> void:
+	_boss_incoming = false
+	warning_label.hide()
+	if game_over_panel.visible or not is_instance_valid(player):
+		return
+
+	if next_boss_index < BOSS_INTRO_PATHS.size() and not _played_boss_intros.has(next_boss_index):
+		_played_boss_intros[next_boss_index] = true
+		var intro_stream := load(BOSS_INTRO_PATHS[next_boss_index]) as VideoStream
+		if intro_stream != null:
+			boss_alarm.stop()
+			music_player.stream_paused = true
+			get_tree().paused = true
+			boss_intro_overlay.intro_finished.connect(_on_boss_intro_finished, CONNECT_ONE_SHOT)
+			boss_intro_overlay.play_intro(intro_stream)
+			return
+
+	_spawn_boss_now()
+
+
+func _on_boss_intro_finished() -> void:
+	await get_tree().process_frame
+	if not is_inside_tree():
+		return
+	Input.action_release("dash")
+	get_tree().paused = false
+	music_player.stream_paused = false
+	if game_over_panel.visible or not is_instance_valid(player):
+		return
+	_spawn_boss_now()
+
+
+func _spawn_boss_now() -> void:
+	var boss := boss_scene.instantiate() as Boss
+	var loop_count := next_boss_index / BOSS_THRESHOLDS.size()
+	boss.setup(next_boss_index, player, 1.0 + loop_count * 0.5)
+	boss.global_position = _get_random_edge_position()
+	boss.hp_changed.connect(_on_boss_hp_changed)
+	boss.defeated.connect(_on_boss_defeated)
+	boss.minion_spawned.connect(_on_boss_minion_spawned)
+	add_child(boss)
+
+	active_boss = boss
+	_play_music(BOSS_MUSIC)
+	boss_bar_container.visible = true
+	boss_name_label.text = boss.get_boss_name()
+	boss_hp_bar.max_value = boss.max_hp
+	boss_hp_bar.value = boss.hp
+
+
+func _on_boss_hp_changed(current_hp: int, max_hp_val: int) -> void:
+	boss_hp_bar.max_value = max_hp_val
+	boss_hp_bar.value = current_hp
+
+
+func _on_boss_minion_spawned(minion: Node2D) -> void:
+	minion.defeated.connect(_on_enemy_defeated)
+
+
+func _on_boss_defeated(death_position: Vector2, points: int) -> void:
+	if not is_instance_valid(active_boss):
+		return
+	_boss_defeat_pending = true
+	var boss_visual: Node2D = active_boss.get_node_or_null("BossVisual")
+	var wreck: Node2D = null
+	if boss_visual:
+		wreck = boss_visual.duplicate(0) as Node2D
+		wreck.transform = boss_visual.global_transform
+	_pending_wreck = wreck
+	var defeated_boss_name := active_boss.get_boss_name()
+	var defeated_boss_index := active_boss.boss_index
+	_finish_boss_defeat.call_deferred(death_position, points, wreck, defeated_boss_name, defeated_boss_index)
+
+
+func _free_pending_wreck(wreck: Node2D) -> void:
+	if is_instance_valid(wreck) and not wreck.is_inside_tree():
+		wreck.free()
+	if _pending_wreck == wreck:
+		_pending_wreck = null
+
+
+func _finish_boss_defeat(death_position: Vector2, points: int, wreck: Node2D, defeated_boss_name: String, defeated_boss_index: int) -> void:
+	active_boss = null
+	if game_over_panel.visible:
+		_free_pending_wreck(wreck)
+		_boss_defeat_pending = false
+		return
+
+	# 1. Kısa "Gemiye Sızılıyor" bildirimi göster ve uzay sahnesini dondur
+	_clear_space_hazards()
+	spawn_timer.stop()
+	pickup_spawn_timer.stop()
+	_warning_mode = "breach"
+	_breach_boss_name = defeated_boss_name
+	warning_label.text = Locale.t("boarding_breach") % defeated_boss_name
+	warning_label.show()
+	await get_tree().create_timer(1.1, false).timeout
+	if not is_inside_tree():
+		_free_pending_wreck(wreck)
+		return
+	warning_label.hide()
+	_warning_mode = "boss"
+	warning_label.text = Locale.t("warning_boss")
+
+	if game_over_panel.visible:
+		_free_pending_wreck(wreck)
+		_boss_defeat_pending = false
+		return
+
+	# 1.1s süresince sahneye girmiş olabilecek artıkları tekrar temizle
+	_clear_space_hazards()
+
+	# 2. Gemi Baskını (Boarding) fazını başlat ve sonucunu bekle
+	var boarding_won := await _run_boarding_phase(defeated_boss_name, defeated_boss_index)
+	if not is_inside_tree():
+		_free_pending_wreck(wreck)
+		return
+	if not boarding_won:
+		_free_pending_wreck(wreck)
+		_boss_defeat_pending = false
+		_on_player_died()
+		return
+
+	# 3. Mürettebat temizlendi! Uzaya dön, boss enkazını patlat ve ödül kartlarını aç
+	_award_defeat_points(points)
+
+	next_boss_index += 1
+	_play_music(LATE_MUSIC if next_boss_index >= 2 else EARLY_MUSIC)
+	var thresholds := _get_boss_thresholds()
+	if next_boss_index < thresholds.size():
+		next_boss_score = thresholds[next_boss_index]
+	else:
+		next_boss_score += 350
+
+	if is_instance_valid(wreck):
+		_pending_wreck = null
+		var effects := BOSS_DEFEAT_EFFECTS.instantiate()
+		add_child(effects)
+		effects.global_position = death_position
+		await effects.play(wreck, explosion_scene, explosion_sfx, camera.shake)
+		if not is_inside_tree():
+			return
+	if not game_over_panel.visible:
+		boss_bar_container.hide()
+		await get_tree().create_timer(0.5, false).timeout
+		if not is_inside_tree():
+			return
+	_boss_defeat_pending = false
+	if game_over_panel.visible or not is_instance_valid(player):
+		return
+
+	var excluded: Array[String] = []
+	if player.has_dash_nova:
+		excluded.append("dash_nova")
+	if player.rocket_chance >= 0.80:
+		excluded.append("rocket_core")
+	if player.overclock_stacks >= 5:
+		excluded.append("overclock")
+	if player.nano_repair_active:
+		excluded.append("nano_repair")
+	upgrade_panel.show_choices(excluded)
+
+
+func _clear_space_hazards() -> void:
+	for enemy in get_tree().get_nodes_in_group("enemies"):
+		if is_instance_valid(enemy):
+			enemy.queue_free()
+	for child in get_children():
+		if child is Area2D and child != player:
+			child.queue_free()
+
+
+func _run_boarding_phase(defeated_boss_name: String, defeated_boss_index: int) -> bool:
+	_set_space_mode_active(false)
+
+	var level_scene := load(BOARDING_LEVEL_PATHS[defeated_boss_index % BOARDING_LEVEL_PATHS.size()]) as PackedScene
+	var arena := level_scene.instantiate() as BoardingArena
+	arena.boss_name = defeated_boss_name
+	arena.enemy_hp_bonus = next_boss_index * 2
+	active_boarding = arena
+	add_child(arena)
+	arena.camera.make_current()
+	TouchControls.set_mode(TouchControls.Mode.BOARDING)
+
+	var won: bool = await arena.boarding_finished
+	if not is_inside_tree():
+		return false
+
+	active_boarding = null
+	if is_instance_valid(arena):
+		arena.queue_free()
+	if won:
+		_set_space_mode_active(true)
+		camera.make_current()
+		TouchControls.set_mode(TouchControls.Mode.SPACE)
+	else:
+		background_layer.visible = true
+		camera.make_current()
+	return won
+
+
+func _set_space_mode_active(active: bool) -> void:
+	background_layer.visible = active
+	score_label.visible = active
+	best_score_label.visible = active
+	health_label.visible = active
+	boss_bar_container.visible = active and _boss_defeat_pending
+	if is_instance_valid(player):
+		player.set_space_active(active)
+	if active and not game_over_panel.visible:
+		pickup_spawn_timer.start()
+
+
+func _on_upgrade_chosen(upgrade_id: String) -> void:
+	if is_instance_valid(player):
+		player.apply_upgrade(upgrade_id)
+	if not _check_boss_threshold():
+		spawn_timer.start()
+
+
+func _on_player_died() -> void:
+	spawn_timer.stop()
+	pickup_spawn_timer.stop()
+	boss_alarm.stop()
+	warning_label.hide()
+	boss_bar_container.hide()
+	if is_instance_valid(player):
+		player.set_space_active(false)
+	_update_best_score_labels()
+	TouchControls.set_mode(TouchControls.Mode.HIDDEN)
+	game_over_panel.visible = true
+	_play_music(MENU_MUSIC)
+	restart_button.grab_focus()
+
+
+func _on_pickup_spawn_timer_timeout() -> void:
+	if pickup_scene == null or not is_instance_valid(player):
+		return
+
+	var pickup := pickup_scene.instantiate() as Pickup
+	var size := get_viewport_rect().size
+	var margin := 64.0
+	pickup.global_position = Vector2(
+		randf_range(margin, size.x - margin),
+		randf_range(margin, size.y - margin)
+	)
+	pickup.type = (randi() % 3) as Pickup.Type
+	add_child(pickup)
+
+func _on_player_health_changed(new_hp: int) -> void:
+	_current_hp_display = new_hp
+	health_label.text = Locale.t("hp") % new_hp
+
+
+func _on_language_changed(_lang: String) -> void:
+	_apply_localization()
+
+
+func _on_touch_state_changed(_active: bool) -> void:
+	_apply_localization()
+
+
+func _apply_localization() -> void:
+	start_title_label.text = Locale.t("game_title")
+	start_button.text = Locale.t("press_to_start")
+	start_language_button.text = Locale.t("lang_button")
+	score_label.text = Locale.t("score") % score
+	health_label.text = Locale.t("hp") % _current_hp_display
+	game_over_label.text = Locale.t("game_over")
+	restart_button.text = Locale.t("play_again")
+	if _warning_mode == "breach" and _breach_boss_name != "":
+		warning_label.text = Locale.t("boarding_breach") % _breach_boss_name
+	else:
+		warning_label.text = Locale.t("warning_boss")
+	skip_intro_label.text = Locale.t("skip_intro_touch" if TouchControls.is_touch_active() else "skip_intro")
+	_update_best_score_labels()
+
+
+func _update_best_score_labels() -> void:
+	var best_text := Locale.t("best_score") % best_score
+	best_score_label.text = best_text
+	start_best_label.text = best_text
+	start_best_label.visible = best_score > 0
+	if _is_new_best and score > 0:
+		game_over_best_label.text = Locale.t("new_best") % best_score
+	else:
+		game_over_best_label.text = best_text
+
+
+func _load_best_score() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SAVE_PATH) == OK:
+		best_score = int(cfg.get_value("progress", "best_score", 0))
+
+
+func _save_best_score() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("progress", "best_score", best_score)
+	cfg.save(SAVE_PATH)
+
+
+func _on_player_damaged() -> void:
+	camera.shake(12.0)
+	hit_sfx.play()
+
+func _on_restart_pressed() -> void:
+	if _restarting:
+		return
+	_restarting = true
+	restart_button.disabled = true
+	var tree := get_tree()
+	if tree.reload_current_scene() == OK:
+		tree.scene_changed.connect(
+			func():
+				if is_instance_valid(tree.current_scene) and tree.current_scene.has_method("_on_start_pressed"):
+					tree.current_scene._on_start_pressed(),
+			CONNECT_ONE_SHOT
+		)
+	else:
+		_restarting = false
+		restart_button.disabled = false
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and event.keycode == KEY_F11:
+		var is_full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+		DisplayServer.window_set_mode(
+			DisplayServer.WINDOW_MODE_WINDOWED if is_full else DisplayServer.WINDOW_MODE_FULLSCREEN
+		)

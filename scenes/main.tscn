@@ -1,0 +1,529 @@
+[gd_scene format=3 uid="uid://gaqbe0jolxlh"]
+
+[ext_resource type="Script" uid="uid://dk48l7u3kqxxi" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="PackedScene" uid="uid://x0bbv1uh14jq" path="res://scenes/player.tscn" id="2_player"]
+[ext_resource type="PackedScene" path="res://scenes/enemy.tscn" id="3_enemy"]
+[ext_resource type="PackedScene" uid="uid://bipswfstkt4pt" path="res://scenes/explosion.tscn" id="3_jyhfs"]
+[ext_resource type="Script" uid="uid://dwvm4hj514jja" path="res://scenes/camera_2d.gd" id="5_tbgi4"]
+[ext_resource type="AudioStream" uid="uid://dqs11l508yupe" path="res://assets/sfx/explosion.wav" id="6_explosion_sfx"]
+[ext_resource type="AudioStream" uid="uid://bllpb3xfvwmf3" path="res://assets/sfx/hit.wav" id="7_hit_sfx"]
+[ext_resource type="Script" path="res://scripts/pause_menu.gd" id="9_pause_menu"]
+[ext_resource type="PackedScene" path="res://scenes/pickup.tscn" id="10_pickup"]
+[ext_resource type="PackedScene" path="res://scenes/tank_enemy.tscn" id="11_tank_enemy"]
+[ext_resource type="PackedScene" path="res://scenes/boss.tscn" id="12_boss"]
+[ext_resource type="Script" path="res://scripts/upgrade_panel.gd" id="13_upgrade_panel"]
+[ext_resource type="AudioStream" path="res://assets/sfx/boss_alarm.wav" id="14_boss_alarm"]
+[ext_resource type="Script" path="res://scripts/boss_intro_overlay.gd" id="15_boss_intro_overlay"]
+[ext_resource type="Texture2D" path="res://assets/sprites/space/space_bg.png" id="16_space_bg"]
+
+[sub_resource type="SystemFont" id="SystemFont_hud"]
+font_names = PackedStringArray("Consolas", "Courier New", "monospace")
+font_weight = 700
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_normal"]
+content_margin_left = 18.0
+content_margin_top = 10.0
+content_margin_right = 18.0
+content_margin_bottom = 10.0
+bg_color = Color(0.06, 0.12, 0.22, 0.9)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.25, 0.85, 1, 0.85)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_hover"]
+content_margin_left = 18.0
+content_margin_top = 10.0
+content_margin_right = 18.0
+content_margin_bottom = 10.0
+bg_color = Color(0.12, 0.28, 0.45, 0.95)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.65, 0.95, 1, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_boss_bg"]
+bg_color = Color(0.08, 0.04, 0.08, 0.85)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 0.3, 0.35, 0.7)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_boss_fill"]
+bg_color = Color(1, 0.25, 0.32, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="Theme" id="Theme_upgrade_cards"]
+Button/colors/font_color = Color(0.82, 0.96, 1, 1)
+Button/colors/font_hover_color = Color(1, 1, 1, 1)
+Button/fonts/font = SubResource("SystemFont_hud")
+Button/font_sizes/font_size = 15
+Button/styles/normal = SubResource("StyleBoxFlat_btn_normal")
+Button/styles/hover = SubResource("StyleBoxFlat_btn_hover")
+Button/styles/pressed = SubResource("StyleBoxFlat_btn_hover")
+Button/styles/focus = SubResource("StyleBoxFlat_btn_hover")
+
+[sub_resource type="Environment" id="Environment_glow"]
+background_mode = 3
+glow_enabled = true
+glow_intensity = 0.55
+glow_strength = 0.85
+glow_bloom = 0.14
+glow_blend_mode = 1
+glow_hdr_threshold = 0.85
+
+[node name="Main" type="Node2D" unique_id=87373412]
+script = ExtResource("1_main")
+enemy_scene = ExtResource("3_enemy")
+tank_enemy_scene = ExtResource("11_tank_enemy")
+boss_scene = ExtResource("12_boss")
+explosion_scene = ExtResource("3_jyhfs")
+pickup_scene = ExtResource("10_pickup")
+
+[node name="BackgroundLayer" type="CanvasLayer" parent="." unique_id=167453426]
+layer = -1
+
+[node name="Background" type="ColorRect" parent="BackgroundLayer" unique_id=1829231000]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.03, 0.06, 1)
+
+[node name="SpaceBackdrop" type="TextureRect" parent="BackgroundLayer"]
+texture_filter = 6
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("16_space_bg")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Player" parent="." unique_id=745207215 instance=ExtResource("2_player")]
+position = Vector2(257, 382)
+speed = 500.0
+
+[node name="SpawnTimer" type="Timer" parent="." unique_id=1283779427]
+wait_time = 1.0139999999999998
+
+[node name="PickupSpawnTimer" type="Timer" parent="."]
+wait_time = 5.0
+
+[node name="HUD" type="CanvasLayer" parent="." unique_id=797351293]
+
+[node name="ScoreLabel" type="Label" parent="HUD" unique_id=1269840694]
+offset_left = 20.0
+offset_top = 16.0
+offset_right = 240.0
+offset_bottom = 52.0
+theme_override_colors/font_color = Color(0.45, 0.92, 1, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.08, 0.16, 1)
+theme_override_constants/outline_size = 5
+theme_override_fonts/font = SubResource("SystemFont_hud")
+theme_override_font_sizes/font_size = 26
+text = "SCORE: 0"
+
+[node name="BestScoreLabel" type="Label" parent="HUD"]
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -260.0
+offset_top = 16.0
+offset_right = -20.0
+offset_bottom = 52.0
+grow_horizontal = 0
+theme_override_colors/font_color = Color(1, 0.85, 0.35, 1)
+theme_override_colors/font_outline_color = Color(0.12, 0.08, 0.02, 1)
+theme_override_constants/outline_size = 5
+theme_override_fonts/font = SubResource("SystemFont_hud")
+theme_override_font_sizes/font_size = 24
+text = "BEST: 0"
+horizontal_alignment = 2
+
+[node name="HealthLabel" type="Label" parent="HUD" unique_id=234167607]
+offset_left = 20.0
+offset_top = 54.0
+offset_right = 160.0
+offset_bottom = 86.0
+theme_override_colors/font_color = Color(0.4, 1, 0.72, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.12, 0.08, 1)
+theme_override_constants/outline_size = 5
+theme_override_fonts/font = SubResource("SystemFont_hud")
+theme_override_font_sizes/font_size = 24
+text = "HP: 3"
+
+[node name="BossBarContainer" type="VBoxContainer" parent="HUD"]
+visible = false
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -220.0
+offset_top = 16.0
+offset_right = 220.0
+offset_bottom = 66.0
+grow_horizontal = 2
+theme_override_constants/separation = 6
+
+[node name="BossNameLabel" type="Label" parent="HUD/BossBarContainer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.4, 0.45, 1)
+theme_override_colors/font_outline_color = Color(0.12, 0.02, 0.04, 1)
+theme_override_constants/outline_size = 5
+theme_override_fonts/font = SubResource("SystemFont_hud")
+theme_override_font_sizes/font_size = 20
+text = "THE SENTINEL"
+horizontal_alignment = 1
+
+[node name="BossHPBar" type="ProgressBar" parent="HUD/BossBarContainer"]
+custom_minimum_size = Vector2(440, 18)
+layout_mode = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_boss_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_boss_fill")
+value = 100.0
+show_percentage = false
+
+[node name="WarningLabel" type="Label" parent="HUD"]
+visible = false
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -220.0
+offset_top = 84.0
+offset_right = 220.0
+offset_bottom = 120.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(1, 0.8, 0.25, 1)
+theme_override_colors/font_outline_color = Color(0.15, 0.04, 0.02, 1)
+theme_override_constants/outline_size = 6
+theme_override_fonts/font = SubResource("SystemFont_hud")
+theme_override_font_sizes/font_size = 26
+text = "WARNING: BOSS INCOMING!"
+horizontal_alignment = 1
+
+[node name="OverlayHUD" type="CanvasLayer" parent="."]
+layer = 10
+
+[node name="GameOverPanel" type="VBoxContainer" parent="OverlayHUD" unique_id=1996723901]
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -130.0
+offset_top = -60.0
+offset_right = 130.0
+offset_bottom = 60.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 18
+
+[node name="GameOverLabel" type="Label" parent="OverlayHUD/GameOverPanel" unique_id=1491383263]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.3, 0.38, 1)
+theme_override_colors/font_outline_color = Color(0.12, 0.02, 0.05, 1)
+theme_override_constants/outline_size = 6
+theme_override_fonts/font = SubResource("SystemFont_hud")
+theme_override_font_sizes/font_size = 40
+text = "GAME OVER"
+horizontal_alignment = 1
+
+[node name="BestResultLabel" type="Label" parent="OverlayHUD/GameOverPanel"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.85, 0.35, 1)
+theme_override_colors/font_outline_color = Color(0.12, 0.08, 0.02, 1)
+theme_override_constants/outline_size = 5
+theme_override_fonts/font = SubResource("SystemFont_hud")
+theme_override_font_sizes/font_size = 22
+text = "BEST: 0"
+horizontal_alignment = 1
+
+[node name="RestartButton" type="Button" parent="OverlayHUD/GameOverPanel" unique_id=602329316]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.96, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = SubResource("SystemFont_hud")
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/focus = SubResource("StyleBoxFlat_btn_hover")
+text = "PLAY AGAIN"
+
+[node name="PausePanel" type="ColorRect" parent="OverlayHUD"]
+process_mode = 3
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.04, 0.09, 0.62)
+script = ExtResource("9_pause_menu")
+
+[node name="PauseBox" type="VBoxContainer" parent="OverlayHUD/PausePanel"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -130.0
+offset_top = -110.0
+offset_right = 130.0
+offset_bottom = 110.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 18
+
+[node name="PauseLabel" type="Label" parent="OverlayHUD/PausePanel/PauseBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.45, 0.92, 1, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.08, 0.16, 1)
+theme_override_constants/outline_size = 6
+theme_override_fonts/font = SubResource("SystemFont_hud")
+theme_override_font_sizes/font_size = 40
+text = "PAUSED"
+horizontal_alignment = 1
+
+[node name="ResumeButton" type="Button" parent="OverlayHUD/PausePanel/PauseBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.96, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = SubResource("SystemFont_hud")
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/focus = SubResource("StyleBoxFlat_btn_hover")
+text = "RESUME"
+
+[node name="LanguageButton" type="Button" parent="OverlayHUD/PausePanel/PauseBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.96, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = SubResource("SystemFont_hud")
+theme_override_font_sizes/font_size = 16
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/focus = SubResource("StyleBoxFlat_btn_hover")
+text = "LANGUAGE: ENGLISH"
+
+[node name="ExitButton" type="Button" parent="OverlayHUD/PausePanel/PauseBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.65, 0.68, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = SubResource("SystemFont_hud")
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/focus = SubResource("StyleBoxFlat_btn_hover")
+text = "EXIT GAME"
+
+[node name="UpgradePanel" type="VBoxContainer" parent="OverlayHUD"]
+process_mode = 3
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -330.0
+offset_top = -120.0
+offset_right = 330.0
+offset_bottom = 120.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 20
+script = ExtResource("13_upgrade_panel")
+
+[node name="TitleLabel" type="Label" parent="OverlayHUD/UpgradePanel"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.85, 0.3, 1)
+theme_override_colors/font_outline_color = Color(0.1, 0.06, 0.02, 1)
+theme_override_constants/outline_size = 6
+theme_override_fonts/font = SubResource("SystemFont_hud")
+theme_override_font_sizes/font_size = 28
+text = "BOSS DEFEATED! CHOOSE AN UPGRADE"
+horizontal_alignment = 1
+
+[node name="CardsRow" type="HBoxContainer" parent="OverlayHUD/UpgradePanel"]
+theme = SubResource("Theme_upgrade_cards")
+layout_mode = 2
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="Card1" type="Button" parent="OverlayHUD/UpgradePanel/CardsRow"]
+custom_minimum_size = Vector2(205, 130)
+layout_mode = 2
+text = "UPGRADE 1"
+
+[node name="Card2" type="Button" parent="OverlayHUD/UpgradePanel/CardsRow"]
+custom_minimum_size = Vector2(205, 130)
+layout_mode = 2
+text = "UPGRADE 2"
+
+[node name="Card3" type="Button" parent="OverlayHUD/UpgradePanel/CardsRow"]
+custom_minimum_size = Vector2(205, 130)
+layout_mode = 2
+text = "UPGRADE 3"
+
+[node name="StartPanel" type="ColorRect" parent="OverlayHUD"]
+process_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.04, 0.09, 0.58)
+
+[node name="StartBox" type="VBoxContainer" parent="OverlayHUD/StartPanel"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -180.0
+offset_top = -70.0
+offset_right = 180.0
+offset_bottom = 70.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 24
+
+[node name="Title" type="Label" parent="OverlayHUD/StartPanel/StartBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.45, 0.92, 1, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.08, 0.16, 1)
+theme_override_constants/outline_size = 6
+theme_override_fonts/font = SubResource("SystemFont_hud")
+theme_override_font_sizes/font_size = 32
+text = "FIRST SHOOTER GAME"
+horizontal_alignment = 1
+
+[node name="BestLabel" type="Label" parent="OverlayHUD/StartPanel/StartBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.85, 0.35, 1)
+theme_override_colors/font_outline_color = Color(0.12, 0.08, 0.02, 1)
+theme_override_constants/outline_size = 5
+theme_override_fonts/font = SubResource("SystemFont_hud")
+theme_override_font_sizes/font_size = 20
+text = "BEST: 0"
+horizontal_alignment = 1
+
+[node name="StartButton" type="Button" parent="OverlayHUD/StartPanel/StartBox"]
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_colors/font_color = Color(0.75, 0.96, 1, 1)
+theme_override_fonts/font = SubResource("SystemFont_hud")
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/focus = SubResource("StyleBoxFlat_btn_hover")
+text = "PRESS TO START"
+
+[node name="LanguageButton" type="Button" parent="OverlayHUD/StartPanel/StartBox"]
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_colors/font_color = Color(0.75, 0.96, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = SubResource("SystemFont_hud")
+theme_override_font_sizes/font_size = 16
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/focus = SubResource("StyleBoxFlat_btn_hover")
+text = "LANGUAGE: ENGLISH"
+
+[node name="BossIntroOverlay" type="ColorRect" parent="OverlayHUD"]
+process_mode = 3
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.01, 0.015, 0.03, 0.98)
+script = ExtResource("15_boss_intro_overlay")
+
+[node name="AspectContainer" type="AspectRatioContainer" parent="OverlayHUD/BossIntroOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+ratio = 1.77778
+
+[node name="VideoPlayer" type="VideoStreamPlayer" parent="OverlayHUD/BossIntroOverlay/AspectContainer"]
+layout_mode = 2
+expand = true
+
+[node name="SkipLabel" type="Label" parent="OverlayHUD/BossIntroOverlay"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -280.0
+offset_top = -44.0
+offset_right = -20.0
+offset_bottom = -16.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_override_colors/font_color = Color(0.75, 0.92, 1, 0.85)
+theme_override_colors/font_outline_color = Color(0.02, 0.05, 0.1, 1)
+theme_override_constants/outline_size = 4
+theme_override_fonts/font = SubResource("SystemFont_hud")
+theme_override_font_sizes/font_size = 16
+text = "[SPACE / ESC] SKIP"
+horizontal_alignment = 2
+
+[node name="Camera2D" type="Camera2D" parent="." unique_id=221600002]
+anchor_mode = 0
+script = ExtResource("5_tbgi4")
+
+[node name="MusicPlayer" type="AudioStreamPlayer" parent="." unique_id=1766630675]
+process_mode = 3
+volume_db = -3.0
+
+[node name="ExplosionSFX" type="AudioStreamPlayer" parent="." unique_id=273464616]
+stream = ExtResource("6_explosion_sfx")
+volume_db = -4.0
+max_polyphony = 8
+
+[node name="HitSFX" type="AudioStreamPlayer" parent="." unique_id=1549486877]
+stream = ExtResource("7_hit_sfx")
+
+[node name="BossAlarm" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("14_boss_alarm")
+volume_db = -8.0
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_glow")

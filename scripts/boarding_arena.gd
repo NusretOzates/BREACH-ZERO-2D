@@ -1,0 +1,192 @@
+extends Node2D
+class_name BoardingArena
+## Boss gemisinin içi: 2D yandan görünümlü (side-scroller) çatışma arenası.
+## Tüm boss gemisi seviyeleri bu tek scripti paylaşır; sahnedeki `EnemySpawn*` Marker2D'lerini otomatik okur.
+
+signal boarding_cleared
+signal boarding_failed
+signal boarding_finished(won: bool)
+
+@export var deck_title_key: String = "deck_title"
+@export var deck_subtitle_key: String = "deck_01_sub"
+@export var boss_name: String = ""
+@export var player_scene: PackedScene = preload("res://scenes/boarding_player.tscn")
+@export var enemy_scene: PackedScene = preload("res://scenes/boarding_enemy.tscn")
+@export var elite_enemy_scene: PackedScene = preload("res://scenes/boarding_elite_enemy.tscn")
+@export var explosion_scene: PackedScene = preload("res://scenes/explosion.tscn")
+## 0 veya küçükse sahnedeki tüm EnemySpawn* noktalarına 1'er düşman yerleştirir.
+@export var enemy_count: int = 0
+@export var enemy_hp_bonus: int = 0
+
+var player: BoardingPlayer = null
+var enemy_spawns: Array[Marker2D] = []
+var _hp_current: int = 5
+var _hp_max: int = 5
+var _enemies_remaining: int = 0
+var _finished: bool = false
+var _banner_key: String = ""
+
+@onready var camera: Camera2D = $Camera2D
+@onready var deck_label: Label = $HUD/DeckLabel
+@onready var hp_label: Label = $HUD/HPLabel
+@onready var hostiles_label: Label = $HUD/HostilesLabel
+@onready var status_banner: Label = $HUD/StatusBanner
+@onready var controls_hint: Label = $HUD/ControlsHint
+@onready var explosion_sfx: AudioStreamPlayer = $ExplosionSFX
+@onready var hit_sfx: AudioStreamPlayer = $HitSFX
+@onready var player_spawn: Marker2D = $SpawnPoints/PlayerSpawn
+
+
+func _ready() -> void:
+	if get_tree().current_scene == self:
+		_ensure_standalone_environment()
+		TouchControls.set_mode(TouchControls.Mode.BOARDING)
+	Locale.language_changed.connect(_on_language_changed)
+	TouchControls.touch_state_changed.connect(_on_touch_state_changed)
+	status_banner.visible = false
+	_collect_enemy_spawns()
+	_spawn_player()
+	_spawn_enemies()
+	_apply_localization()
+
+
+func _exit_tree() -> void:
+	if Locale.language_changed.is_connected(_on_language_changed):
+		Locale.language_changed.disconnect(_on_language_changed)
+	if TouchControls.touch_state_changed.is_connected(_on_touch_state_changed):
+		TouchControls.touch_state_changed.disconnect(_on_touch_state_changed)
+
+
+func is_finishing() -> bool:
+	return _finished
+
+
+func _ensure_standalone_environment() -> void:
+	if has_node("WorldEnvironment"):
+		return
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CANVAS
+	env.glow_enabled = true
+	env.glow_intensity = 0.55
+	env.glow_strength = 0.85
+	env.glow_bloom = 0.14
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+	env.glow_hdr_threshold = 0.85
+	var world_env := WorldEnvironment.new()
+	world_env.name = "WorldEnvironment"
+	world_env.environment = env
+	add_child(world_env)
+
+
+func _collect_enemy_spawns() -> void:
+	enemy_spawns.clear()
+	for child in $SpawnPoints.get_children():
+		if child is Marker2D and child != player_spawn:
+			enemy_spawns.append(child)
+
+
+func _spawn_player() -> void:
+	if player_scene == null:
+		return
+	player = player_scene.instantiate() as BoardingPlayer
+	player.global_position = player_spawn.global_position
+	player.health_changed.connect(_on_player_health_changed)
+	player.died.connect(_on_player_died)
+	add_child(player)
+	_hp_current = player.hp
+	_hp_max = player.max_hp
+
+
+func _spawn_enemies() -> void:
+	if enemy_scene == null or enemy_spawns.is_empty():
+		return
+	var total := enemy_count if enemy_count > 0 else enemy_spawns.size()
+	_enemies_remaining = 0
+	for i in range(total):
+		var spawn_marker := enemy_spawns[i % enemy_spawns.size()]
+		var is_elite := spawn_marker.name.begins_with("EliteSpawn") and elite_enemy_scene != null
+		var chosen_scene := elite_enemy_scene if is_elite else enemy_scene
+		var enemy := chosen_scene.instantiate() as BoardingEnemy
+		var spread_x := float((i / enemy_spawns.size()) * 46)
+		enemy.global_position = spawn_marker.global_position + Vector2(-spread_x, 0.0)
+		enemy.max_hp += enemy_hp_bonus
+		enemy.target = player
+		enemy.damaged.connect(_on_enemy_damaged)
+		enemy.defeated.connect(_on_enemy_defeated)
+		add_child(enemy)
+		_enemies_remaining += 1
+
+
+func _on_player_health_changed(current_hp: int, max_hp_value: int) -> void:
+	var took_hit := current_hp < _hp_current
+	_hp_current = current_hp
+	_hp_max = max_hp_value
+	hp_label.text = Locale.t("hp_fraction") % [_hp_current, _hp_max]
+	if took_hit:
+		camera.shake(10.0)
+		hit_sfx.play()
+
+
+func _on_enemy_damaged(_amount: int) -> void:
+	camera.shake(5.0)
+
+
+func _on_enemy_defeated(enemy: BoardingEnemy) -> void:
+	_enemies_remaining = maxi(0, _enemies_remaining - 1)
+	hostiles_label.text = Locale.t("hostiles_left") % _enemies_remaining
+	camera.shake(9.0)
+	explosion_sfx.pitch_scale = randf_range(0.88, 1.12)
+	explosion_sfx.play()
+
+	if explosion_scene:
+		var fx := explosion_scene.instantiate()
+		fx.global_position = enemy.global_position + Vector2(0.0, -40.0)
+		add_child.call_deferred(fx)
+
+	if _enemies_remaining <= 0 and not _finished:
+		_finished = true
+		_banner_key = "deck_cleared"
+		status_banner.text = Locale.t(_banner_key)
+		status_banner.add_theme_color_override("font_color", Color(0.35, 1.0, 0.72, 1.0))
+		status_banner.visible = true
+		await get_tree().create_timer(1.25, false).timeout
+		if not is_inside_tree():
+			return
+		boarding_cleared.emit()
+		boarding_finished.emit(true)
+
+
+func _on_player_died() -> void:
+	if _finished:
+		return
+	_finished = true
+	_banner_key = "boarding_failed"
+	status_banner.text = Locale.t(_banner_key)
+	status_banner.add_theme_color_override("font_color", Color(1.0, 0.3, 0.35, 1.0))
+	status_banner.visible = true
+	await get_tree().create_timer(1.0, false).timeout
+	if not is_inside_tree():
+		return
+	boarding_failed.emit()
+	boarding_finished.emit(false)
+
+
+func _on_language_changed(_lang: String) -> void:
+	_apply_localization()
+
+
+func _on_touch_state_changed(_active: bool) -> void:
+	_apply_localization()
+
+
+func _apply_localization() -> void:
+	var sub := Locale.t(deck_subtitle_key) if deck_subtitle_key != "" else Locale.t("deck_suffix")
+	if boss_name != "":
+		deck_label.text = "%s // %s" % [boss_name, sub]
+	else:
+		deck_label.text = "%s // %s" % [Locale.t(deck_title_key), sub]
+	hp_label.text = Locale.t("hp_fraction") % [_hp_current, _hp_max]
+	hostiles_label.text = Locale.t("hostiles_left") % _enemies_remaining
+	controls_hint.text = Locale.t("boarding_controls_touch" if TouchControls.is_touch_active() else "boarding_controls")
+	if status_banner.visible and _banner_key != "":
+		status_banner.text = Locale.t(_banner_key)

@@ -1,0 +1,31 @@
+# Varlık kaynakları
+
+## Müzik
+
+Dört parça OpenGameArt'tan indirildi. Kaynak sayfalarında hepsi **CC0** olarak yayımlanıyor. Parça sahiplerini ve kullanılan sürümleri burada kaydediyoruz.
+
+| Oyun içindeki kullanım | Parça ve sahibi | Projedeki dosya | Kaynak |
+|---|---|---|---|
+| Açılış ve Game Over | Space Adventure — MintoDog | [space_adventure_bpm140.ogg](../assets/music/space_adventure_bpm140.ogg) | [OpenGameArt](https://opengameart.org/content/space-adventure) |
+| Erken oyun ve ilk boss zaferinden sonra | Brute Force — vitalezzz | [brute_force_loop.mp3](../assets/music/brute_force_loop.mp3) | [OpenGameArt](https://opengameart.org/content/brute-force) |
+| Boss arenaya girdikten zafer anına kadar | Empacotatron — Fupi | [empacotatron_loop.ogg](../assets/music/empacotatron_loop.ogg) | [OpenGameArt](https://opengameart.org/content/empacotatron) |
+| İkinci boss zaferinden sonra, boss savaşları arasında | Fast fight / battle music — Ville Nousiainen, döngü düzenlemesi XCVG | [fight_looped.wav](../assets/music/fight_looped.wav) | [Döngü sürümü](https://opengameart.org/content/fast-fight-battle-music-looped) · [Orijinal](https://opengameart.org/content/fast-fight-battle-music) |
+
+[main.gd](../scripts/main.gd) parça değişimlerini tek bir `MusicPlayer` üzerinden yapıyor. Boss alarmı ayrı bir node'da çalıyor. Boss parçası alarm bittiğinde, normal oyun parçası da boss yenildiğinde devreye giriyor. Müzik **−3 dB** ve seçim ekranında duraklama olsa da çalmaya devam ediyor. Yeni parça eklerken Godot'un **Import** panelinde döngüyü aç ve ana scriptte uygun müzik sabitini değiştir.
+
+`assets/music/bgm.wav` önceki arka plan parçası. Bu proje için yapay zekâ yardımıyla yazılan ses sentezi koduyla üretildi. Dosya projede duruyor ve güncel oyun akışında kullanılmıyor.
+
+## Bu proje için üretilen sesler
+
+Alarm ve roket çıkış sesi Python standart kütüphanesiyle dalga biçimi hesaplanıp **44,1 kHz, 16 bit, mono WAV** olarak yazıldı. Geçici üretim kodu projeye eklenmedi. Godot doğrudan WAV dosyalarını kullanıyor.
+
+| Dosya | Yapım ve kullanım |
+|---|---|
+| [boss_alarm.wav](../assets/sfx/boss_alarm.wav) | 10 Kasım'daki uzun siren hissinden esinlenen, sentezlenmiş tek bir beş saniyelik ses. Alttaki motor uğultusuna yükselen ton, harmonikler ve hafif gürültü eklendi. Ton yaklaşık 3,5 saniyede zirveye ulaşıp aşağı süzülüyor ve sönüyor. Boss uyarısının süresini WAV'ın uzunluğu belirliyor. |
+| [rocket_shot.wav](../assets/sfx/rocket_shot.wav) | 0,26 saniyelik çıkış sesi. Hızla alçalan bir ton ilk tok vuruşu, filtrelenmiş gürültü ise egzoz hissini veriyor. Roket kutusu ve Rocket Core aynı sesi salvo başına bir kez çalıyor. Çarpma efekti ayrı. |
+
+`shoot.wav`, `explosion.wav`, `hit.wav` ve `pickup.wav` de bu proje için yapay zekâ yardımıyla yazılan ses sentezi koduyla üretildi. Bu dosyalar ilk geliştirme aşamasından geliyor.
+
+## Görseller
+
+Gemi ve boss şekilleri ilgili Godot sahnelerinde `Polygon2D` node'ları olarak tanımlı. Patlamalarda [explosion.tscn](../scenes/explosion.tscn) içindeki `CPUParticles2D` kullanılıyor. [cyber_grid.gdshader](../assets/shaders/cyber_grid.gdshader) arka planı çiziyor. Shader, kenar karartması, kare ızgara ve farklı hızlarda kayan iki yıldız katmanı üretiyor.

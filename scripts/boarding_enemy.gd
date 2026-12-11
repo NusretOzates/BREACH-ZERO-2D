@@ -11,51 +11,55 @@ enum State { PATROL, CHASE, WINDUP, ATTACK, HURT }
 
 const THEME_SHADER := preload("res://assets/shaders/boarding_enemy_theme.gdshader")
 const SHIP_THEMES: Array[Dictionary] = [
-	# 0: The Sentinel (Çelik Mavi Zırh + Altın Plazma)
+	# 0: The Sentinel (Soğuk Kobalt Mavi Zırh + Elektrik Cyan Bıçak/Vizör)
 	{
 		"strength": 1.0,
-		"armor": Color(0.20, 0.54, 0.96),
+		"armor": Color(0.10, 0.62, 1.0),
 		"desat": 0.0,
-		"bright": 1.05,
-		"blade": Color(1.0, 0.78, 0.22),
-		"boost": 1.25,
-		"metal": Color(0.84, 0.93, 1.05),
-		"metal_str": 0.30,
-	},
-	# 1: Crimson Charger (Yanık Kömür Zırh + Lav Turuncusu Plazma)
-	{
-		"strength": 1.0,
-		"armor": Color(0.42, 0.26, 0.22),
-		"desat": 0.25,
-		"bright": 0.92,
-		"blade": Color(1.0, 0.42, 0.08),
-		"boost": 1.32,
-		"metal": Color(1.05, 0.88, 0.80),
-		"metal_str": 0.28,
-	},
-	# 2: Hive Carrier (Biyo-Mor Kitin Zırh + Asit Yeşili Plazma)
-	{
-		"strength": 1.0,
-		"armor": Color(0.58, 0.22, 0.94),
-		"desat": 0.0,
-		"bright": 1.05,
-		"blade": Color(0.28, 1.0, 0.48),
-		"boost": 1.30,
-		"metal": Color(0.92, 0.82, 1.08),
-		"metal_str": 0.30,
-	},
-	# 3: Prism Core (Gümüş-Beyaz Kristal Zırh + Turkuaz Plazma)
-	{
-		"strength": 1.0,
-		"armor": Color(0.86, 0.95, 1.0),
-		"desat": 0.75,
 		"bright": 1.18,
-		"blade": Color(0.18, 0.96, 1.0),
+		"blade": Color(0.32, 0.98, 1.0),
 		"boost": 1.32,
-		"metal": Color(0.95, 1.0, 1.08),
-		"metal_str": 0.32,
+		"metal": Color(0.72, 0.90, 1.24),
+		"metal_str": 0.55,
+		"metal_bright": 1.06,
 	},
-	# 4: Apex Overlord (Orijinal Kızıl-Obsidyen)
+	# 1: Crimson Charger (Erimiş Kehribar-Turuncu Zırh + Güneş Sarısı Plazma)
+	{
+		"strength": 1.0,
+		"armor": Color(1.0, 0.56, 0.08),
+		"desat": 0.0,
+		"bright": 1.15,
+		"blade": Color(1.0, 0.92, 0.30),
+		"boost": 1.35,
+		"metal": Color(1.18, 0.88, 0.68),
+		"metal_str": 0.48,
+		"metal_bright": 0.95,
+	},
+	# 2: Hive Carrier (Biyo-Mor Kitin Zırh + Toksik Asit Yeşili Plazma)
+	{
+		"strength": 1.0,
+		"armor": Color(0.66, 0.20, 1.0),
+		"desat": 0.0,
+		"bright": 1.15,
+		"blade": Color(0.24, 1.0, 0.38),
+		"boost": 1.34,
+		"metal": Color(0.94, 0.74, 1.22),
+		"metal_str": 0.55,
+		"metal_bright": 1.0,
+	},
+	# 3: Prism Core (Parlak İnci-Beyaz Kristal Zırh + Altın/Prizma Plazma)
+	{
+		"strength": 1.0,
+		"armor": Color(0.92, 0.97, 1.0),
+		"desat": 0.85,
+		"bright": 1.35,
+		"blade": Color(1.0, 0.86, 0.32),
+		"boost": 1.35,
+		"metal": Color(1.12, 1.20, 1.30),
+		"metal_str": 0.65,
+		"metal_bright": 1.28,
+	},
+	# 4: Apex Overlord (Orijinal Obsidyen & Kan Kızılı)
 	{
 		"strength": 0.0,
 	},
@@ -157,6 +161,7 @@ func apply_ship_theme(theme_idx: int) -> void:
 	mat.set_shader_parameter("blade_boost", float(cfg["boost"]))
 	mat.set_shader_parameter("metal_tint", cfg["metal"])
 	mat.set_shader_parameter("metal_tint_strength", float(cfg["metal_str"]))
+	mat.set_shader_parameter("metal_brightness", float(cfg.get("metal_bright", 1.0)))
 	anim_sprite.material = mat
 
 

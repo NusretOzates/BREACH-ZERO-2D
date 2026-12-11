@@ -1,16 +1,17 @@
 shader_type canvas_item;
 // Boarding Trooper & Elite zırh + plazma bıçak/vizör tema shader'ı.
-// Orijinal kırmızı zırh ve parlak kırmızı-turuncu plazma/vizör piksellerini
-// her boss gemisinin renk paletine çevirir; koyu çizgiler ve metal eklemler korunur.
+// Hem Trooper'ın kırmızı zırh/bıçağını hem Elite'in turuncu-altın balta/şeritlerini
+// ve koyu metal gövde tonunu her boss gemisine göre belirgin şekilde ayrıştırır.
 
 uniform float theme_strength : hint_range(0.0, 1.0) = 0.0;
-uniform vec3 armor_tint : source_color = vec3(0.22, 0.50, 0.92);
+uniform vec3 armor_tint : source_color = vec3(0.12, 0.72, 1.0);
 uniform float armor_desaturate : hint_range(0.0, 1.0) = 0.0;
-uniform float armor_brightness : hint_range(0.4, 2.0) = 1.0;
-uniform vec3 blade_color : source_color = vec3(1.0, 0.78, 0.22);
-uniform float blade_boost : hint_range(0.8, 2.0) = 1.25;
-uniform vec3 metal_tint : source_color = vec3(0.88, 0.94, 1.0);
-uniform float metal_tint_strength : hint_range(0.0, 1.0) = 0.25;
+uniform float armor_brightness : hint_range(0.4, 2.2) = 1.1;
+uniform vec3 blade_color : source_color = vec3(0.36, 1.0, 1.0);
+uniform float blade_boost : hint_range(0.8, 2.2) = 1.3;
+uniform vec3 metal_tint : source_color = vec3(0.75, 0.92, 1.2);
+uniform float metal_tint_strength : hint_range(0.0, 1.0) = 0.5;
+uniform float metal_brightness : hint_range(0.5, 2.0) = 1.0;
 
 vec3 rgb2hsv(vec3 c) {
 	vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
@@ -34,25 +35,28 @@ void fragment() {
 		float s = hsv.y;
 		float v = hsv.z;
 
-		// Kırmızı / kızıl-turuncu tonları (zırh plakaları + plazma bıçak + vizör)
-		float dist_red = min(h, 1.0 - h);
-		float hue_mask = 1.0 - smoothstep(0.065, 0.135, dist_red);
-		float sat_mask = smoothstep(0.20, 0.42, s);
-		float red_mask = hue_mask * sat_mask;
+		// Genişletilmiş sıcak ton maskesi: kırmızı, kızıl, turuncu ve altın şerit/balta tonları
+		float dist_warm = min(h, 1.0 - h);
+		float hue_mask = 1.0 - smoothstep(0.10, 0.18, dist_warm);
+		float sat_mask = smoothstep(0.18, 0.38, s);
+		float warm_mask = hue_mask * sat_mask;
 
-		// Parlak plazma bıçağı & göz vizörü vs boyalı zırh plakası ayrımı
-		float glow_mask = red_mask * smoothstep(0.70, 0.90, v);
-		float armor_mask = red_mask * (1.0 - glow_mask);
+		// Parlak plazma bıçak/balta & vizör (yüksek v) vs boyalı zırh/pelerin (orta v)
+		float glow_mask = warm_mask * smoothstep(0.72, 0.92, v);
+		float armor_mask = warm_mask * (1.0 - glow_mask);
 
-		// Zırh rengini orijinal parlaklık (v) ve gölgeleme ile yeniden boya
 		float luma = dot(base_rgb, vec3(0.299, 0.587, 0.114));
-		vec3 tinted_armor = mix(armor_tint * (v * 1.08), vec3(v) * armor_tint, armor_desaturate) * armor_brightness;
-		// Beyaz/parlak çekirdeği koruyarak plazma bıçağını ve vizörü yeniden renklendir
-		float core_white = smoothstep(0.90, 1.0, v) * (1.0 - smoothstep(0.25, 0.65, s));
-		vec3 tinted_blade = mix(blade_color * (v * blade_boost), vec3(1.25), core_white * 0.65);
 
-		// Nötr koyu metal / eklem tonu (çok hafif atmosfer uyumu)
-		vec3 tinted_metal = mix(base_rgb, base_rgb * metal_tint, metal_tint_strength * smoothstep(0.08, 0.28, luma));
+		// Zırh plakaları & pelerin
+		vec3 tinted_armor = mix(armor_tint * (v * 1.15), vec3(v) * armor_tint, armor_desaturate) * armor_brightness;
+
+		// Parlak enerji bıçağı / balta / göz vizörü (beyaz çekirdeği koruyarak)
+		float core_white = smoothstep(0.92, 1.0, v) * (1.0 - smoothstep(0.22, 0.60, s));
+		vec3 tinted_blade = mix(blade_color * (v * blade_boost), vec3(1.3), core_white * 0.65);
+
+		// Koyu çizgileri (luma < 0.08) koruyarak metalik gövdeyi temaya boya
+		float metal_mask = smoothstep(0.08, 0.24, luma);
+		vec3 tinted_metal = mix(base_rgb, base_rgb * metal_tint * metal_brightness, metal_tint_strength * metal_mask);
 
 		vec3 themed = tinted_metal;
 		themed = mix(themed, tinted_armor, armor_mask);

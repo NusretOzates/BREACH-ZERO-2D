@@ -96,31 +96,47 @@ scale = Vector2(0.3, 0.3)
 texture = SubResource("CanvasTexture_deck")
 
 [node name="CanvasModulate" type="CanvasModulate" parent="."]
-color = Color(0.6, 0.65, 0.74, 1)
+color = Color(0.8, 0.84, 0.9, 1)
 
 [node name="PrismCoreLight" type="PointLight2D" parent="."]
-position = Vector2(576, 240)
-color = Color(1, 0.78, 0.25, 1)
-energy = 1.35
+position = Vector2(576, 300)
+color = Color(1, 0.86, 0.45, 1)
+energy = 1.4
 texture = SubResource("GradientTexture2D_light")
-texture_scale = 3.4
+texture_scale = 4.0
 height = 105.0
 
 [node name="CrystalLightLeft" type="PointLight2D" parent="."]
-position = Vector2(180, 220)
-color = Color(0.28, 0.92, 1, 1)
-energy = 0.95
+position = Vector2(200, 280)
+color = Color(0.42, 0.94, 1, 1)
+energy = 1.05
 texture = SubResource("GradientTexture2D_light")
-texture_scale = 2.8
-height = 85.0
+texture_scale = 3.2
+height = 90.0
 
 [node name="CrystalLightRight" type="PointLight2D" parent="."]
-position = Vector2(972, 220)
-color = Color(0.95, 0.38, 1, 1)
-energy = 0.95
+position = Vector2(952, 280)
+color = Color(0.95, 0.52, 1, 1)
+energy = 1.05
 texture = SubResource("GradientTexture2D_light")
-texture_scale = 2.8
-height = 85.0
+texture_scale = 3.2
+height = 90.0
+
+[node name="WalkwayFillLeft" type="PointLight2D" parent="."]
+position = Vector2(300, 495)
+color = Color(0.92, 0.97, 1, 1)
+energy = 0.75
+texture = SubResource("GradientTexture2D_light")
+texture_scale = 3.2
+height = 90.0
+
+[node name="WalkwayFillRight" type="PointLight2D" parent="."]
+position = Vector2(852, 495)
+color = Color(0.92, 0.97, 1, 1)
+energy = 0.75
+texture = SubResource("GradientTexture2D_light")
+texture_scale = 3.2
+height = 90.0
 
 [node name="Environment" type="Node2D" parent="."]
 

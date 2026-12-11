@@ -26,6 +26,7 @@ Boss alarmı, normal lazer atışı ve roket çıkış sesi OpenGameArt üzerind
 | [shoot.wav](../assets/sfx/shoot.wav) | **512 Sound Effects (`sfx_wpn_laser10.wav`)** — Juhani Junkala ([OpenGameArt, CC0](https://opengameart.org/content/512-sound-effects-8-bit-style)) |
 | [rocket_shot.wav](../assets/sfx/rocket_shot.wav) | **512 Sound Effects (`sfx_wpn_missilelaunch.wav`)** — Juhani Junkala ([OpenGameArt, CC0](https://opengameart.org/content/512-sound-effects-8-bit-style)) |
 | [enemy_shoot.wav](../assets/sfx/enemy_shoot.wav) | **512 Sound Effects (`sfx_wpn_laser1.wav`)** — Juhani Junkala ([OpenGameArt, CC0](https://opengameart.org/content/512-sound-effects-8-bit-style)) |
+| [ship_upgrade.wav](../assets/sfx/ship_upgrade.wav) | **512 Sound Effects (`sfx_sounds_powerup16.wav`)** — Juhani Junkala ([OpenGameArt, CC0](https://opengameart.org/content/512-sound-effects-8-bit-style)), gemi tier evrimi sesi |
 
 `explosion.wav`, `hit.wav`, `pickup.wav` ve boarding kılıç/zıplama/dodge efektleri proje içi DSP sentezi ile üretilmiştir.
 

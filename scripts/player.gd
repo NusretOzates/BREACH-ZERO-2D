@@ -65,6 +65,7 @@ var _nano_kill_counter: int = 0
 @onready var rapid_fire_timer: Timer = $RapidFireTimer
 @onready var wide_bullet_timer: Timer = $WideBulletTimer
 @onready var pickup_sfx: AudioStreamPlayer = $PickupSFX
+@onready var ship_upgrade_sfx: AudioStreamPlayer = $ShipUpgradeSFX
 
 func _ready() -> void:
 	hp = max_hp
@@ -284,7 +285,46 @@ func set_ship_tier(new_tier: int) -> void:
 	new_tier = clampi(new_tier, 0, ship_tiers.size() - 1)
 	if new_tier == current_tier:
 		return
+	_apply_ship_tier_stats(new_tier)
+	pickup_sfx.play()
 
+
+func evolve_to_tier(new_tier: int) -> void:
+	new_tier = clampi(new_tier, 0, ship_tiers.size() - 1)
+	if new_tier == current_tier:
+		return
+
+	if is_instance_valid(ship_upgrade_sfx):
+		ship_upgrade_sfx.play()
+
+	# 1. Enerji toplama (charge-up) ve parlama
+	_spawn_evolution_ring(Color(0.32, 0.95, 1.0, 0.95), 54.0, 12.0, 0.24)
+	var charge_tw := create_tween().set_parallel(true)
+	charge_tw.tween_property(self, "scale", Vector2(0.80, 0.80), 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	charge_tw.tween_property(self, "modulate", Color(2.3, 2.8, 3.3, 1.0), 0.22)
+	await charge_tw.finished
+	if not is_inside_tree():
+		return
+
+	# 2. Yeni gemi görünümüne ve statlarına geçiş + şok dalgası + kıvılcım patlaması
+	_apply_ship_tier_stats(new_tier)
+	scale = Vector2(1.42, 1.42)
+	modulate = Color(3.2, 3.0, 2.3, 1.0)
+	_spawn_evolution_ring(Color(1.0, 0.86, 0.32, 1.0), 16.0, 96.0, 0.42)
+	_spawn_evolution_ring(Color(0.35, 0.96, 1.0, 0.9), 12.0, 68.0, 0.34)
+	_spawn_evolution_burst()
+
+	# 3. Elastik geri oturma
+	var settle_tw := create_tween().set_parallel(true)
+	settle_tw.tween_property(self, "scale", Vector2.ONE, 0.44).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	settle_tw.tween_property(self, "modulate", Color.WHITE, 0.36).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	await settle_tw.finished
+	if not is_inside_tree():
+		return
+	_refresh_modulate()
+
+
+func _apply_ship_tier_stats(new_tier: int) -> void:
 	current_tier = new_tier
 	for i in range(ship_tiers.size()):
 		ship_tiers[i].visible = (i == current_tier)
@@ -294,7 +334,49 @@ func set_ship_tier(new_tier: int) -> void:
 	dash_cooldown_timer.wait_time = _initial_dash_cooldown * tier["dash_cooldown"]
 	speed = _initial_speed + tier["speed_bonus"]
 
-	pickup_sfx.play()
+
+func _spawn_evolution_ring(ring_color: Color, start_radius: float, end_radius: float, duration: float) -> void:
+	var ring := Line2D.new()
+	ring.closed = true
+	ring.width = 4.0
+	ring.default_color = ring_color
+	ring.z_index = 5
+	var segments := 36
+	var pts := PackedVector2Array()
+	for i in range(segments):
+		var a := TAU * float(i) / float(segments)
+		pts.append(Vector2(cos(a), sin(a)))
+	ring.points = pts
+	ring.scale = Vector2.ONE * start_radius
+	add_child(ring)
+
+	var tw := ring.create_tween().set_parallel(true)
+	tw.tween_property(ring, "scale", Vector2.ONE * end_radius, duration).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ring, "width", 0.6, duration)
+	tw.tween_property(ring, "modulate:a", 0.0, duration).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(ring.queue_free)
+
+
+func _spawn_evolution_burst() -> void:
+	var particles := CPUParticles2D.new()
+	particles.emitting = true
+	particles.one_shot = true
+	particles.explosiveness = 0.92
+	particles.amount = 28
+	particles.lifetime = 0.55
+	particles.spread = 180.0
+	particles.gravity = Vector2.ZERO
+	particles.initial_velocity_min = 95.0
+	particles.initial_velocity_max = 220.0
+	particles.scale_amount_min = 2.5
+	particles.scale_amount_max = 5.5
+	particles.color = Color(0.45, 0.96, 1.0, 1.0)
+	particles.z_index = 5
+	add_child(particles)
+	get_tree().create_timer(0.75, false).timeout.connect(func() -> void:
+		if is_instance_valid(particles):
+			particles.queue_free()
+	)
 
 
 func apply_upgrade(upgrade_id: String) -> void:

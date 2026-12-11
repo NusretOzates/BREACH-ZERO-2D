@@ -15,16 +15,17 @@ Dört parça OpenGameArt'tan indirildi. Kaynak sayfalarında hepsi **CC0** olara
 
 `assets/music/bgm.wav` önceki arka plan parçası. Bu proje için yapay zekâ yardımıyla yazılan ses sentezi koduyla üretildi. Dosya projede duruyor ve güncel oyun akışında kullanılmıyor.
 
-## Bu proje için üretilen sesler
+## Ses Efektleri (CC0 & Özel)
 
-Alarm ve roket çıkış sesi Python standart kütüphanesiyle dalga biçimi hesaplanıp **44,1 kHz, 16 bit, mono WAV** olarak yazıldı. Geçici üretim kodu projeye eklenmedi. Godot doğrudan WAV dosyalarını kullanıyor.
+Boss alarmı, normal lazer atışı ve roket çıkış sesi OpenGameArt üzerindeki **CC0** bilim-kurgu paketlerinden seçilip **44,1 kHz, 16 bit, mono WAV** olarak uyarlandı:
 
-| Dosya | Yapım ve kullanım |
+| Dosya | Kaynak ve lisans |
 |---|---|
-| [boss_alarm.wav](../assets/sfx/boss_alarm.wav) | 10 Kasım'daki uzun siren hissinden esinlenen, sentezlenmiş tek bir beş saniyelik ses. Alttaki motor uğultusuna yükselen ton, harmonikler ve hafif gürültü eklendi. Ton yaklaşık 3,5 saniyede zirveye ulaşıp aşağı süzülüyor ve sönüyor. Boss uyarısının süresini WAV'ın uzunluğu belirliyor. |
-| [rocket_shot.wav](../assets/sfx/rocket_shot.wav) | 0,26 saniyelik çıkış sesi. Hızla alçalan bir ton ilk tok vuruşu, filtrelenmiş gürültü ise egzoz hissini veriyor. Roket kutusu ve Rocket Core aynı sesi salvo başına bir kez çalıyor. Çarpma efekti ayrı. |
+| [boss_alarm.wav](../assets/sfx/boss_alarm.wav) | **Alarm 2** — Frenchyboy ([OpenGameArt, CC0](https://opengameart.org/content/alarm-2)), 3,2 saniyelik yumuşak fade-out'lu uyarlama |
+| [shoot.wav](../assets/sfx/shoot.wav) | **60 CC0 Sci-Fi SFX (`sfx_02a`)** — rubberduck ([OpenGameArt, CC0](https://opengameart.org/content/60-cc0-sci-fi-sfx)), 0,20 sn kısa plazma atışı |
+| [rocket_shot.wav](../assets/sfx/rocket_shot.wav) | **60 CC0 Sci-Fi SFX (`sfx_04b`)** — rubberduck ([OpenGameArt, CC0](https://opengameart.org/content/60-cc0-sci-fi-sfx)), 0,38 sn ağır roket çıkışı |
 
-`shoot.wav`, `explosion.wav`, `hit.wav` ve `pickup.wav` de bu proje için yapay zekâ yardımıyla yazılan ses sentezi koduyla üretildi. Bu dosyalar ilk geliştirme aşamasından geliyor.
+`explosion.wav`, `hit.wav`, `pickup.wav` ve boarding kılıç/zıplama/dodge efektleri proje içi DSP sentezi ile üretilmiştir.
 
 ## Görseller
 

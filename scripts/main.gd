@@ -69,7 +69,7 @@ var _restarting: bool = false
 var _last_enemy_shoot_ms: int = 0
 var _bg_fade_tween: Tween = null
 var _current_bg_sector: int = 0
-var _pending_ship_tier: int = 0
+var _boarding_transition_active := false
 
 @onready var background_layer: CanvasLayer = $BackgroundLayer
 @onready var space_backdrop: TextureRect = $BackgroundLayer/SpaceBackdrop
@@ -151,10 +151,11 @@ func _exit_tree() -> void:
 
 
 func _get_boss_score_gap(boss_idx: int) -> int:
-	var gaps := DEBUG_BOSS_SCORE_GAPS if debug_fast_bosses else BOSS_SCORE_GAPS
+	var use_fast_gaps := OS.is_debug_build() and debug_fast_bosses
+	var gaps := DEBUG_BOSS_SCORE_GAPS if use_fast_gaps else BOSS_SCORE_GAPS
 	if boss_idx < gaps.size():
 		return gaps[boss_idx]
-	return 85 if debug_fast_bosses else LOOP_BOSS_SCORE_GAP
+	return 85 if use_fast_gaps else LOOP_BOSS_SCORE_GAP
 
 
 func _update_spawn_interval() -> void:
@@ -382,6 +383,10 @@ func _on_boss_intro_finished() -> void:
 	await get_tree().process_frame
 	if not is_inside_tree():
 		return
+	if TouchControls.is_orientation_blocked():
+		await TouchControls.orientation_block_changed
+		if not is_inside_tree():
+			return
 	Input.action_release("dash")
 	get_tree().paused = false
 	if not _music_muted:
@@ -507,7 +512,6 @@ func _finish_boss_defeat(death_position: Vector2, points: int, wreck: Node2D, de
 			return
 	if not game_over_panel.visible:
 		boss_bar_container.hide()
-		_pending_ship_tier = next_boss_index
 		await get_tree().create_timer(0.35, false).timeout
 		if not is_inside_tree():
 			return
@@ -564,17 +568,25 @@ func _clear_space_hazards() -> void:
 func _fade_screen(target_alpha: float, duration: float) -> void:
 	if not is_instance_valid(transition_fade):
 		return
-	var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_STOP)
 	tw.tween_property(transition_fade, "color:a", target_alpha, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	await tw.finished
 
 
+func is_boarding_transition_active() -> bool:
+	return _boarding_transition_active or (
+		is_instance_valid(active_boarding) and active_boarding.is_finishing()
+	)
+
+
 func _run_boarding_phase(defeated_boss_name: String, defeated_boss_index: int) -> bool:
+	_boarding_transition_active = true
 	await _fade_screen(1.0, 0.28)
 	if not is_inside_tree():
 		return false
 
 	_set_space_mode_active(false)
+	_clear_space_hazards()
 
 	var level_scene := load(BOARDING_LEVEL_PATHS[defeated_boss_index % BOARDING_LEVEL_PATHS.size()]) as PackedScene
 	var arena := level_scene.instantiate() as BoardingArena
@@ -593,11 +605,13 @@ func _run_boarding_phase(defeated_boss_name: String, defeated_boss_index: int) -
 	await _fade_screen(0.0, 0.35)
 	if not is_inside_tree():
 		return false
+	_boarding_transition_active = false
 
 	var won: bool = await arena.boarding_finished
 	if not is_inside_tree():
 		return false
 
+	_boarding_transition_active = true
 	await _fade_screen(1.0, 0.42)
 	if not is_inside_tree():
 		return false
@@ -614,6 +628,7 @@ func _run_boarding_phase(defeated_boss_name: String, defeated_boss_index: int) -
 		camera.make_current()
 
 	await _fade_screen(0.0, 0.55)
+	_boarding_transition_active = false
 	return won
 
 
@@ -630,12 +645,12 @@ func _set_space_mode_active(active: bool) -> void:
 
 
 func _on_upgrade_chosen(upgrade_id: String) -> void:
-	if is_instance_valid(player):
-		player.apply_upgrade(upgrade_id)
+	if not is_instance_valid(player):
+		return
+	player.apply_upgrade(upgrade_id)
 	_transition_space_sector(next_boss_index)
-	if is_instance_valid(player) and _pending_ship_tier > player.current_tier:
-		var target_tier := _pending_ship_tier
-		_pending_ship_tier = 0
+	var target_tier := mini(next_boss_index, player.ship_tiers.size() - 1)
+	if target_tier > player.current_tier:
 		await get_tree().create_timer(0.16, false).timeout
 		if not is_inside_tree() or game_over_panel.visible or not is_instance_valid(player):
 			return

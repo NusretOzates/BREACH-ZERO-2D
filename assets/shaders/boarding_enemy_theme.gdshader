@@ -12,6 +12,7 @@ uniform float blade_boost : hint_range(0.8, 2.2) = 1.3;
 uniform vec3 metal_tint : source_color = vec3(0.75, 0.92, 1.2);
 uniform float metal_tint_strength : hint_range(0.0, 1.0) = 0.5;
 uniform float metal_brightness : hint_range(0.5, 2.0) = 1.0;
+uniform float rim_strength : hint_range(0.0, 1.0) = 0.0;
 
 varying vec4 v_modulate;
 
@@ -29,6 +30,7 @@ vec3 rgb2hsv(vec3 c) {
 }
 
 void fragment() {
+	vec2 rim_offset = max(TEXTURE_PIXEL_SIZE, fwidth(UV)) * 1.6;
 	vec4 tex = texture(TEXTURE, UV);
 	if (tex.a < 0.01) {
 		discard;
@@ -68,6 +70,15 @@ void fragment() {
 		themed = mix(themed, tinted_armor, armor_mask);
 		themed = mix(themed, tinted_blade, glow_mask);
 		base_rgb = mix(base_rgb, themed, theme_strength);
+	}
+
+	if (rim_strength > 0.0) {
+		float inner_alpha = min(
+			min(texture(TEXTURE, UV + vec2(rim_offset.x, 0.0)).a, texture(TEXTURE, UV - vec2(rim_offset.x, 0.0)).a),
+			min(texture(TEXTURE, UV + vec2(0.0, rim_offset.y)).a, texture(TEXTURE, UV - vec2(0.0, rim_offset.y)).a)
+		);
+		float rim = smoothstep(0.25, 0.85, tex.a - inner_alpha);
+		base_rgb = mix(base_rgb, vec3(1.0, 0.88, 0.62), rim * rim_strength);
 	}
 
 	// Hit-flash (modulate) desteğini koru (vertex COLOR = modulate * self_modulate)

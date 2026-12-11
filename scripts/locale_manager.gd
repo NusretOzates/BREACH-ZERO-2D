@@ -148,8 +148,16 @@ const TRANSLATIONS: Dictionary = {
 		"tr": "A/D: Hareket   |   Space / W: Zıpla   |   S + Space: Platformdan İn   |   Ctrl: Dodge   |   Sol Tık / J: Kılıç",
 	},
 	"boarding_controls_touch": {
-		"en": "Stick: Move   |   Down + Jump: Drop Down   |   Right: Slash / Jump / Dodge",
-		"tr": "Joystick: Hareket   |   Aşağı + Zıpla: İn   |   Sağ: Kılıç / Zıpla / Dodge",
+		"en": "Hold down + jump to drop through platforms",
+		"tr": "Platformdan inmek için aşağı basılıyken zıpla",
+	},
+	"rotate_title": {
+		"en": "Turn your device",
+		"tr": "Cihazını döndür",
+	},
+	"rotate_body": {
+		"en": "Play in landscape",
+		"tr": "Yatay ekranda oyna",
 	},
 	"touch_move": {
 		"en": "MOVE",
@@ -262,5 +270,6 @@ func _load_language() -> void:
 
 func _save_language() -> void:
 	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS_PATH)
 	cfg.set_value("general", "language", current_lang)
 	cfg.save(SETTINGS_PATH)

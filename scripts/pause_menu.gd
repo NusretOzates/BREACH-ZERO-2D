@@ -64,11 +64,13 @@ func _on_exit_pressed() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if TouchControls.is_orientation_blocked():
+		return
 	if event.is_action_pressed("ui_cancel") and not event.is_echo():
 		if start_panel.visible or game_over_panel.visible or upgrade_panel.visible or (loop_complete_panel and loop_complete_panel.visible) or (boss_intro_overlay and boss_intro_overlay.visible):
 			return
 		var main_node := get_tree().current_scene
-		if main_node and "active_boarding" in main_node and is_instance_valid(main_node.active_boarding) and main_node.active_boarding.is_finishing():
+		if main_node and main_node.has_method("is_boarding_transition_active") and main_node.is_boarding_transition_active():
 			return
 		_toggle_pause()
 		get_viewport().set_input_as_handled()

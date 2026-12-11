@@ -139,7 +139,7 @@ func _start_dash(input_dir: Vector2) -> void:
 	is_dashing = true
 	body_collision.disabled = true
 	# If standing still, dash in the direction the ship is aiming!
-	dash_direction = input_dir if input_dir != Vector2.ZERO else Vector2.RIGHT.rotated(rotation)
+	dash_direction = input_dir.normalized() if input_dir != Vector2.ZERO else Vector2.RIGHT.rotated(rotation)
 	scale = Vector2(1.4, 0.7)
 	_refresh_modulate()
 	dash_timer.start()

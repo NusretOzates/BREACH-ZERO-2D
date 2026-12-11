@@ -62,6 +62,7 @@ const SHIP_THEMES: Array[Dictionary] = [
 	# 4: Apex Overlord (Orijinal Obsidyen & Kan Kızılı)
 	{
 		"strength": 0.0,
+		"rim": 0.78,
 	},
 ]
 
@@ -148,20 +149,19 @@ func apply_ship_theme(theme_idx: int) -> void:
 		return
 	var cfg: Dictionary = SHIP_THEMES[ship_theme_index]
 	var strength := float(cfg.get("strength", 0.0))
-	if strength <= 0.001:
-		anim_sprite.material = null
-		return
 	var mat := ShaderMaterial.new()
 	mat.shader = THEME_SHADER
 	mat.set_shader_parameter("theme_strength", strength)
-	mat.set_shader_parameter("armor_tint", cfg["armor"])
-	mat.set_shader_parameter("armor_desaturate", float(cfg["desat"]))
-	mat.set_shader_parameter("armor_brightness", float(cfg["bright"]))
-	mat.set_shader_parameter("blade_color", cfg["blade"])
-	mat.set_shader_parameter("blade_boost", float(cfg["boost"]))
-	mat.set_shader_parameter("metal_tint", cfg["metal"])
-	mat.set_shader_parameter("metal_tint_strength", float(cfg["metal_str"]))
-	mat.set_shader_parameter("metal_brightness", float(cfg.get("metal_bright", 1.0)))
+	mat.set_shader_parameter("rim_strength", float(cfg.get("rim", 0.0)))
+	if strength > 0.0:
+		mat.set_shader_parameter("armor_tint", cfg["armor"])
+		mat.set_shader_parameter("armor_desaturate", float(cfg["desat"]))
+		mat.set_shader_parameter("armor_brightness", float(cfg["bright"]))
+		mat.set_shader_parameter("blade_color", cfg["blade"])
+		mat.set_shader_parameter("blade_boost", float(cfg["boost"]))
+		mat.set_shader_parameter("metal_tint", cfg["metal"])
+		mat.set_shader_parameter("metal_tint_strength", float(cfg["metal_str"]))
+		mat.set_shader_parameter("metal_brightness", float(cfg.get("metal_bright", 1.0)))
 	anim_sprite.material = mat
 
 

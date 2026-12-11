@@ -76,7 +76,7 @@ corner_radius_bottom_left = 6
 [sub_resource type="Theme" id="Theme_upgrade_cards"]
 Button/colors/font_color = Color(0.82, 0.96, 1, 1)
 Button/colors/font_hover_color = Color(1, 1, 1, 1)
-Button/font_sizes/font_size = 15
+Button/font_sizes/font_size = 22
 Button/fonts/font = SubResource("SystemFont_hud")
 Button/styles/focus = SubResource("StyleBoxFlat_btn_hover")
 Button/styles/hover = SubResource("StyleBoxFlat_btn_hover")
@@ -154,7 +154,7 @@ theme_override_colors/font_color = Color(0.45, 0.92, 1, 1)
 theme_override_colors/font_outline_color = Color(0.03, 0.08, 0.16, 1)
 theme_override_constants/outline_size = 5
 theme_override_fonts/font = SubResource("SystemFont_hud")
-theme_override_font_sizes/font_size = 26
+theme_override_font_sizes/font_size = 28
 text = "SCORE: 0"
 
 [node name="BestScoreLabel" type="Label" parent="HUD" unique_id=1601972305]
@@ -170,7 +170,7 @@ theme_override_colors/font_color = Color(1, 0.85, 0.35, 1)
 theme_override_colors/font_outline_color = Color(0.12, 0.08, 0.02, 1)
 theme_override_constants/outline_size = 5
 theme_override_fonts/font = SubResource("SystemFont_hud")
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 26
 text = "BEST: 0"
 horizontal_alignment = 2
 
@@ -183,7 +183,7 @@ theme_override_colors/font_color = Color(0.4, 1, 0.72, 1)
 theme_override_colors/font_outline_color = Color(0.03, 0.12, 0.08, 1)
 theme_override_constants/outline_size = 5
 theme_override_fonts/font = SubResource("SystemFont_hud")
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 28
 text = "HP: 3"
 
 [node name="BossBarContainer" type="VBoxContainer" parent="HUD" unique_id=280662034]
@@ -204,7 +204,7 @@ theme_override_colors/font_color = Color(1, 0.4, 0.45, 1)
 theme_override_colors/font_outline_color = Color(0.12, 0.02, 0.04, 1)
 theme_override_constants/outline_size = 5
 theme_override_fonts/font = SubResource("SystemFont_hud")
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 26
 text = "THE SENTINEL"
 horizontal_alignment = 1
 
@@ -230,7 +230,7 @@ theme_override_colors/font_color = Color(1, 0.8, 0.25, 1)
 theme_override_colors/font_outline_color = Color(0.15, 0.04, 0.02, 1)
 theme_override_constants/outline_size = 6
 theme_override_fonts/font = SubResource("SystemFont_hud")
-theme_override_font_sizes/font_size = 26
+theme_override_font_sizes/font_size = 28
 text = "WARNING: BOSS INCOMING!"
 horizontal_alignment = 1
 
@@ -273,11 +273,12 @@ text = "BEST: 0"
 horizontal_alignment = 1
 
 [node name="RestartButton" type="Button" parent="OverlayHUD/GameOverPanel" unique_id=602329316]
+custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.75, 0.96, 1, 1)
 theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
 theme_override_fonts/font = SubResource("SystemFont_hud")
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 26
 theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
@@ -321,11 +322,12 @@ text = "PAUSED"
 horizontal_alignment = 1
 
 [node name="ResumeButton" type="Button" parent="OverlayHUD/PausePanel/PauseBox" unique_id=1404872169]
+custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.75, 0.96, 1, 1)
 theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
 theme_override_fonts/font = SubResource("SystemFont_hud")
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 26
 theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
@@ -333,11 +335,12 @@ theme_override_styles/focus = SubResource("StyleBoxFlat_btn_hover")
 text = "RESUME"
 
 [node name="LanguageButton" type="Button" parent="OverlayHUD/PausePanel/PauseBox" unique_id=1375418553]
+custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.75, 0.96, 1, 1)
 theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
 theme_override_fonts/font = SubResource("SystemFont_hud")
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 24
 theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
@@ -345,11 +348,12 @@ theme_override_styles/focus = SubResource("StyleBoxFlat_btn_hover")
 text = "LANGUAGE: ENGLISH"
 
 [node name="MusicButton" type="Button" parent="OverlayHUD/PausePanel/PauseBox" unique_id=1835323574]
+custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.75, 0.96, 1, 1)
 theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
 theme_override_fonts/font = SubResource("SystemFont_hud")
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 24
 theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
@@ -357,11 +361,12 @@ theme_override_styles/focus = SubResource("StyleBoxFlat_btn_hover")
 text = "MUSIC: ON"
 
 [node name="ExitButton" type="Button" parent="OverlayHUD/PausePanel/PauseBox" unique_id=237245715]
+custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.65, 0.68, 1)
 theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
 theme_override_fonts/font = SubResource("SystemFont_hud")
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 24
 theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
@@ -402,17 +407,17 @@ theme_override_constants/separation = 16
 alignment = 1
 
 [node name="Card1" type="Button" parent="OverlayHUD/UpgradePanel/CardsRow" unique_id=1686310517]
-custom_minimum_size = Vector2(205, 130)
+custom_minimum_size = Vector2(288, 165)
 layout_mode = 2
 text = "UPGRADE 1"
 
 [node name="Card2" type="Button" parent="OverlayHUD/UpgradePanel/CardsRow" unique_id=1142086973]
-custom_minimum_size = Vector2(205, 130)
+custom_minimum_size = Vector2(288, 165)
 layout_mode = 2
 text = "UPGRADE 2"
 
 [node name="Card3" type="Button" parent="OverlayHUD/UpgradePanel/CardsRow" unique_id=935512564]
-custom_minimum_size = Vector2(205, 130)
+custom_minimum_size = Vector2(288, 165)
 layout_mode = 2
 text = "UPGRADE 3"
 
@@ -458,18 +463,19 @@ theme_override_colors/font_color = Color(0.86, 0.96, 1, 1)
 theme_override_colors/font_outline_color = Color(0.02, 0.06, 0.12, 1)
 theme_override_constants/outline_size = 5
 theme_override_fonts/font = SubResource("SystemFont_hud")
-theme_override_font_sizes/font_size = 19
+theme_override_font_sizes/font_size = 24
 text = "You defeated the final boss!"
 horizontal_alignment = 1
 autowrap_mode = 3
 
 [node name="ContinueButton" type="Button" parent="OverlayHUD/LoopCompletePanel/LoopBox" unique_id=1583158815]
+custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 size_flags_horizontal = 4
 theme_override_colors/font_color = Color(0.75, 0.96, 1, 1)
 theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
 theme_override_fonts/font = SubResource("SystemFont_hud")
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 26
 theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
@@ -506,7 +512,7 @@ theme_override_colors/font_color = Color(0.45, 0.92, 1, 1)
 theme_override_colors/font_outline_color = Color(0.03, 0.08, 0.16, 1)
 theme_override_constants/outline_size = 6
 theme_override_fonts/font = SubResource("SystemFont_hud")
-theme_override_font_sizes/font_size = 32
+theme_override_font_sizes/font_size = 40
 text = "FIRST SHOOTER GAME"
 horizontal_alignment = 1
 
@@ -516,16 +522,17 @@ theme_override_colors/font_color = Color(1, 0.85, 0.35, 1)
 theme_override_colors/font_outline_color = Color(0.12, 0.08, 0.02, 1)
 theme_override_constants/outline_size = 5
 theme_override_fonts/font = SubResource("SystemFont_hud")
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 24
 text = "BEST: 0"
 horizontal_alignment = 1
 
 [node name="StartButton" type="Button" parent="OverlayHUD/StartPanel/StartBox" unique_id=1276327174]
+custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 size_flags_horizontal = 4
 theme_override_colors/font_color = Color(0.75, 0.96, 1, 1)
 theme_override_fonts/font = SubResource("SystemFont_hud")
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 26
 theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
@@ -533,12 +540,13 @@ theme_override_styles/focus = SubResource("StyleBoxFlat_btn_hover")
 text = "PRESS TO START"
 
 [node name="LanguageButton" type="Button" parent="OverlayHUD/StartPanel/StartBox" unique_id=1579938885]
+custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 size_flags_horizontal = 4
 theme_override_colors/font_color = Color(0.75, 0.96, 1, 1)
 theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
 theme_override_fonts/font = SubResource("SystemFont_hud")
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 24
 theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
@@ -586,7 +594,7 @@ theme_override_colors/font_color = Color(0.75, 0.92, 1, 0.85)
 theme_override_colors/font_outline_color = Color(0.02, 0.05, 0.1, 1)
 theme_override_constants/outline_size = 4
 theme_override_fonts/font = SubResource("SystemFont_hud")
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 24
 text = "[SPACE / ESC] SKIP"
 horizontal_alignment = 2
 

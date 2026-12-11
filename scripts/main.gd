@@ -7,10 +7,11 @@ extends Node2D
 @export var boss_scene: PackedScene
 @export var explosion_scene: PackedScene
 @export var pickup_scene: PackedScene
-@export var min_spawn_wait: float = 0.28
+@export var min_spawn_wait: float = 0.34
 @export var debug_fast_bosses: bool = false
 
 const BOSS_DEFEAT_EFFECTS := preload("res://scenes/boss_defeat_effects.tscn")
+const MINI_BOSS_SCENE := preload("res://scenes/mini_boss_enemy.tscn")
 const BOARDING_LEVEL_PATHS: Array[String] = [
 	"res://scenes/boarding_arena.tscn",
 	"res://scenes/boarding_charger.tscn",
@@ -29,17 +30,23 @@ const MENU_MUSIC := preload("res://assets/music/space_adventure_bpm140.ogg")
 const EARLY_MUSIC := preload("res://assets/music/brute_force_loop.mp3")
 const BOSS_MUSIC := preload("res://assets/music/empacotatron_loop.ogg")
 const LATE_MUSIC := preload("res://assets/music/fight_looped.wav")
-const BOSS_THRESHOLDS: Array[int] = [100, 250, 450, 700, 1000]
-const DEBUG_BOSS_THRESHOLDS: Array[int] = [20, 60, 110, 170, 240]
+const BOSS_SCORE_GAPS: Array[int] = [85, 145, 200, 290, 380]
+const LOOP_BOSS_SCORE_GAP: int = 430
+const DEBUG_BOSS_SCORE_GAPS: Array[int] = [20, 35, 50, 65, 80]
+const WAVE_SPAWN_INTERVALS: Array[float] = [0.78, 0.62, 0.52, 0.45, 0.40]
+const LOOP_SPAWN_INTERVAL: float = 0.36
+const TANK_SPAWN_CHANCE: float = 0.15
+const MINI_BOSS_CHANCES: Array[float] = [0.0, 0.15, 0.22, 0.28, 0.35]
 
 const SAVE_PATH := "user://save.cfg"
+const SETTINGS_PATH := "user://settings.cfg"
 
 var score: int = 0
 var best_score: int = 0
 var _is_new_best: bool = false
-var _initial_spawn_wait: float
+var _music_muted: bool = false
 var next_boss_index: int = 0
-var next_boss_score: int = BOSS_THRESHOLDS[0]
+var next_boss_score: int = BOSS_SCORE_GAPS[0]
 var active_boss: Boss = null
 var active_boarding: BoardingArena = null
 var _boss_incoming := false
@@ -87,8 +94,8 @@ var _current_hp_display: int = 3
 
 
 func _ready() -> void:
-	_initial_spawn_wait = spawn_timer.wait_time
-	next_boss_score = _get_boss_thresholds()[0]
+	next_boss_score = _get_boss_score_gap(0)
+	_update_spawn_interval()
 	player.died.connect(_on_player_died)
 	player.damaged.connect(_on_player_damaged)
 	spawn_timer.timeout.connect(_on_spawn_timer_timeout)
@@ -100,6 +107,7 @@ func _ready() -> void:
 	start_button.pressed.connect(_on_start_pressed)
 	start_language_button.pressed.connect(Locale.toggle_language)
 	_load_best_score()
+	_load_audio_settings()
 	Locale.language_changed.connect(_on_language_changed)
 	TouchControls.touch_state_changed.connect(_on_touch_state_changed)
 	_apply_localization()
@@ -123,8 +131,16 @@ func _exit_tree() -> void:
 		TouchControls.touch_state_changed.disconnect(_on_touch_state_changed)
 
 
-func _get_boss_thresholds() -> Array[int]:
-	return DEBUG_BOSS_THRESHOLDS if debug_fast_bosses else BOSS_THRESHOLDS
+func _get_boss_score_gap(boss_idx: int) -> int:
+	var gaps := DEBUG_BOSS_SCORE_GAPS if debug_fast_bosses else BOSS_SCORE_GAPS
+	if boss_idx < gaps.size():
+		return gaps[boss_idx]
+	return 85 if debug_fast_bosses else LOOP_BOSS_SCORE_GAP
+
+
+func _update_spawn_interval() -> void:
+	var target_wait := WAVE_SPAWN_INTERVALS[next_boss_index] if next_boss_index < WAVE_SPAWN_INTERVALS.size() else LOOP_SPAWN_INTERVAL
+	spawn_timer.wait_time = maxf(min_spawn_wait, target_wait)
 
 
 func _on_start_pressed() -> void:
@@ -144,30 +160,72 @@ func _on_start_pressed() -> void:
 
 
 func _play_music(track: AudioStream) -> void:
-	if music_player.stream == track and music_player.playing:
-		return
+	var same_track := (music_player.stream == track)
 	music_player.stream = track
+	if _music_muted:
+		music_player.stop()
+		return
+	if same_track and music_player.playing:
+		return
 	music_player.play()
+
+
+func is_music_muted() -> bool:
+	return _music_muted
+
+
+func set_music_muted(muted: bool) -> void:
+	_music_muted = muted
+	_save_audio_settings()
+	if _music_muted:
+		music_player.stop()
+	elif music_player.stream != null and not boss_intro_overlay.visible:
+		music_player.stream_paused = false
+		music_player.play()
+
+
+func toggle_music_muted() -> bool:
+	set_music_muted(not _music_muted)
+	return _music_muted
 
 
 func _on_spawn_timer_timeout() -> void:
 	if enemy_scene == null or game_over_panel.visible or not is_instance_valid(player):
 		return
 
-	# Skor arttıkça Tank düşman çıkma ihtimali %15'ten %35'e kadar yükselir.
-	var tank_chance := clampf(0.15 + (score - 15) * 0.002, 0.15, 0.35)
-	var use_tank := score >= 15 and tank_enemy_scene != null and randf() < tank_chance
-	var chosen_scene := tank_enemy_scene if use_tank else enemy_scene
+	var loop_count := next_boss_index / BOSS_SCORE_GAPS.size()
+	# Yalnızca yendiğimiz ilk 4 boss mini-düşman havuzuna girer; Boss 5 (Apex Overlord) asla girmez.
+	var unlocked_minis := mini(next_boss_index, 4)
+	var mini_chance: float = MINI_BOSS_CHANCES[unlocked_minis]
+	var tank_chance: float = TANK_SPAWN_CHANCE if (score >= 10 or next_boss_index > 0) and tank_enemy_scene != null else 0.0
+	var roll := randf()
 
-	var enemy := chosen_scene.instantiate()
-	enemy.global_position = _get_random_edge_position()
-	enemy.target = player
-	# Skor arttıkça düşmanlar hem biraz hızlanır hem de daha sık doğar.
-	enemy.speed += minf(score * 2.5, 130.0)
-	enemy.defeated.connect(_on_enemy_defeated)
-	add_child(enemy)
+	if unlocked_minis > 0 and roll < mini_chance:
+		var mini := MINI_BOSS_SCENE.instantiate() as MiniBossEnemy
+		var mini_kind := randi() % unlocked_minis
+		mini.setup(mini_kind, player, loop_count)
+		mini.speed += minf(next_boss_index * 8.0, 45.0)
+		mini.global_position = _get_random_edge_position()
+		mini.defeated.connect(_on_enemy_defeated)
+		mini.minion_spawned.connect(_on_boss_minion_spawned)
+		add_child(mini)
+	elif roll < mini_chance + tank_chance:
+		var tank := tank_enemy_scene.instantiate()
+		tank.global_position = _get_random_edge_position()
+		tank.target = player
+		tank.max_hp += loop_count
+		tank.speed += minf(next_boss_index * 12.0, 70.0)
+		tank.defeated.connect(_on_enemy_defeated)
+		add_child(tank)
+	else:
+		var drone := enemy_scene.instantiate()
+		drone.global_position = _get_random_edge_position()
+		drone.target = player
+		drone.speed += minf(next_boss_index * 14.0 + score * 0.08, 110.0)
+		drone.defeated.connect(_on_enemy_defeated)
+		add_child(drone)
 
-	spawn_timer.wait_time = maxf(min_spawn_wait, _initial_spawn_wait - score * 0.005)
+	_update_spawn_interval()
 
 
 func _get_random_edge_position() -> Vector2:
@@ -257,7 +315,8 @@ func _on_boss_intro_finished() -> void:
 		return
 	Input.action_release("dash")
 	get_tree().paused = false
-	music_player.stream_paused = false
+	if not _music_muted:
+		music_player.stream_paused = false
 	if game_over_panel.visible or not is_instance_valid(player):
 		return
 	_spawn_boss_now()
@@ -265,7 +324,7 @@ func _on_boss_intro_finished() -> void:
 
 func _spawn_boss_now() -> void:
 	var boss := boss_scene.instantiate() as Boss
-	var loop_count := next_boss_index / BOSS_THRESHOLDS.size()
+	var loop_count := next_boss_index / BOSS_SCORE_GAPS.size()
 	boss.setup(next_boss_index, player, 1.0 + loop_count * 0.5)
 	boss.global_position = _get_random_edge_position()
 	boss.hp_changed.connect(_on_boss_hp_changed)
@@ -362,11 +421,8 @@ func _finish_boss_defeat(death_position: Vector2, points: int, wreck: Node2D, de
 
 	next_boss_index += 1
 	_play_music(LATE_MUSIC if next_boss_index >= 2 else EARLY_MUSIC)
-	var thresholds := _get_boss_thresholds()
-	if next_boss_index < thresholds.size():
-		next_boss_score = thresholds[next_boss_index]
-	else:
-		next_boss_score += 350
+	next_boss_score = score + _get_boss_score_gap(next_boss_index)
+	_update_spawn_interval()
 
 	if is_instance_valid(wreck):
 		_pending_wreck = null
@@ -388,7 +444,7 @@ func _finish_boss_defeat(death_position: Vector2, points: int, wreck: Node2D, de
 		return
 
 	# Son boss yenildiyse yeni Loop'a geçiş tebrik ve onay ekranını göster
-	var bosses_per_loop := BOSS_THRESHOLDS.size()
+	var bosses_per_loop := BOSS_SCORE_GAPS.size()
 	if next_boss_index > 0 and next_boss_index % bosses_per_loop == 0:
 		var completed_loop := next_boss_index / bosses_per_loop
 		await _show_loop_complete_modal(defeated_boss_name, completed_loop)
@@ -560,6 +616,19 @@ func _save_best_score() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("progress", "best_score", best_score)
 	cfg.save(SAVE_PATH)
+
+
+func _load_audio_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) == OK:
+		_music_muted = bool(cfg.get_value("audio", "music_muted", false))
+
+
+func _save_audio_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS_PATH)
+	cfg.set_value("audio", "music_muted", _music_muted)
+	cfg.save(SETTINGS_PATH)
 
 
 func _on_player_damaged() -> void:

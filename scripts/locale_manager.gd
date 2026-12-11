@@ -59,6 +59,14 @@ const TRANSLATIONS: Dictionary = {
 		"en": "RESUME",
 		"tr": "DEVAM ET",
 	},
+	"music_on": {
+		"en": "MUSIC: ON",
+		"tr": "MÜZİK: AÇIK",
+	},
+	"music_off": {
+		"en": "MUSIC: OFF",
+		"tr": "MÜZİK: KAPALI",
+	},
 	"exit_game": {
 		"en": "EXIT GAME",
 		"tr": "OYUNDAN ÇIK",

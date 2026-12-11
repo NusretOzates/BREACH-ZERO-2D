@@ -6,6 +6,7 @@ extends Control
 @onready var pause_label: Label = $PauseBox/PauseLabel
 @onready var resume_button: Button = $PauseBox/ResumeButton
 @onready var language_button: Button = $PauseBox/LanguageButton
+@onready var music_button: Button = $PauseBox/MusicButton
 @onready var exit_button: Button = $PauseBox/ExitButton
 @onready var start_panel: Control = $"../StartPanel"
 @onready var game_over_panel: Control = $"../GameOverPanel"
@@ -19,6 +20,7 @@ func _ready() -> void:
 	visible = false
 	resume_button.pressed.connect(_toggle_pause)
 	language_button.pressed.connect(Locale.toggle_language)
+	music_button.pressed.connect(_on_music_toggled)
 	exit_button.pressed.connect(_on_exit_pressed)
 	if OS.has_feature("web"):
 		exit_button.visible = false
@@ -39,7 +41,22 @@ func _apply_localization() -> void:
 	pause_label.text = Locale.t("paused")
 	resume_button.text = Locale.t("resume")
 	language_button.text = Locale.t("lang_button")
+	music_button.text = Locale.t("music_off" if _is_music_muted() else "music_on")
 	exit_button.text = Locale.t("exit_game")
+
+
+func _is_music_muted() -> bool:
+	var main_node := get_tree().current_scene
+	if main_node and main_node.has_method("is_music_muted"):
+		return main_node.is_music_muted()
+	return false
+
+
+func _on_music_toggled() -> void:
+	var main_node := get_tree().current_scene
+	if main_node and main_node.has_method("toggle_music_muted"):
+		main_node.toggle_music_muted()
+	_apply_localization()
 
 
 func _on_exit_pressed() -> void:
@@ -62,4 +79,5 @@ func _toggle_pause() -> void:
 	get_tree().paused = new_paused
 	visible = new_paused
 	if new_paused:
+		_apply_localization()
 		resume_button.grab_focus()

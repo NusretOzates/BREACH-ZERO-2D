@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=16 format=3]
 
 [ext_resource type="Script" path="res://scripts/boarding_player.gd" id="1_player_script"]
 [ext_resource type="Texture2D" path="res://assets/sprites/boarding/hero_idle.png" id="2_idle"]
@@ -78,6 +78,18 @@ height = 82.0
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_sword"]
 size = Vector2(68, 64)
 
+[sub_resource type="Gradient" id="Gradient_sword_light"]
+offsets = PackedFloat32Array(0, 0.4, 1)
+colors = PackedColorArray(1, 1, 1, 1, 0.48, 0.48, 0.48, 0.5, 0, 0, 0, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_sword_light"]
+gradient = SubResource("Gradient_sword_light")
+width = 256
+height = 256
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(0.5, 0)
+
 [node name="BoardingPlayer" type="CharacterBody2D"]
 collision_layer = 2
 collision_mask = 1
@@ -126,3 +138,11 @@ volume_db = -9.0
 stream = ExtResource("15_sfx_hit")
 volume_db = -4.0
 max_polyphony = 4
+
+[node name="SwordLight" type="PointLight2D" parent="."]
+position = Vector2(28, -44)
+color = Color(0.25, 0.92, 1, 1)
+energy = 1.0
+texture = SubResource("GradientTexture2D_sword_light")
+texture_scale = 2.0
+height = 48.0

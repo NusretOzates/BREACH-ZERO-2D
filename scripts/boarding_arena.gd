@@ -25,8 +25,11 @@ var _hp_max: int = 5
 var _enemies_remaining: int = 0
 var _finished: bool = false
 var _banner_key: String = ""
+var _parallax_offset: Vector2 = Vector2.ZERO
 
 @onready var camera: Camera2D = $Camera2D
+@onready var deck_background: Sprite2D = $Backdrop/DeckBackground
+@onready var deck_foreground: Sprite2D = get_node_or_null("Foreground/DeckForeground")
 @onready var deck_label: Label = $HUD/DeckLabel
 @onready var hp_label: Label = $HUD/HPLabel
 @onready var hostiles_label: Label = $HUD/HostilesLabel
@@ -55,6 +58,19 @@ func _exit_tree() -> void:
 		Locale.language_changed.disconnect(_on_language_changed)
 	if TouchControls.touch_state_changed.is_connected(_on_touch_state_changed):
 		TouchControls.touch_state_changed.disconnect(_on_touch_state_changed)
+
+
+func _process(delta: float) -> void:
+	if is_instance_valid(player):
+		var target_offset := Vector2(
+			clampf((player.global_position.x - 576.0) / 576.0, -1.0, 1.0),
+			clampf((player.global_position.y - 420.0) / 324.0, -1.0, 1.0)
+		)
+		_parallax_offset = _parallax_offset.lerp(target_offset, minf(1.0, delta * 7.0))
+		if is_instance_valid(deck_background) and deck_background.material is ShaderMaterial:
+			(deck_background.material as ShaderMaterial).set_shader_parameter("parallax_offset", _parallax_offset)
+		if is_instance_valid(deck_foreground) and deck_foreground.material is ShaderMaterial:
+			(deck_foreground.material as ShaderMaterial).set_shader_parameter("parallax_offset", _parallax_offset)
 
 
 func is_finishing() -> bool:

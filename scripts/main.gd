@@ -7,7 +7,6 @@ extends Node2D
 @export var boss_scene: PackedScene
 @export var explosion_scene: PackedScene
 @export var pickup_scene: PackedScene
-@export var points_per_tier: int = 25
 @export var min_spawn_wait: float = 0.28
 @export var debug_fast_bosses: bool = false
 
@@ -77,6 +76,10 @@ var _restarting: bool = false
 @onready var boss_hp_bar: ProgressBar = $HUD/BossBarContainer/BossHPBar
 @onready var warning_label: Label = $HUD/WarningLabel
 @onready var upgrade_panel: VBoxContainer = $OverlayHUD/UpgradePanel
+@onready var loop_complete_panel: ColorRect = $OverlayHUD/LoopCompletePanel
+@onready var loop_title_label: Label = $OverlayHUD/LoopCompletePanel/LoopBox/TitleLabel
+@onready var loop_body_label: Label = $OverlayHUD/LoopCompletePanel/LoopBox/BodyLabel
+@onready var loop_continue_button: Button = $OverlayHUD/LoopCompletePanel/LoopBox/ContinueButton
 @onready var boss_intro_overlay: ColorRect = $OverlayHUD/BossIntroOverlay
 @onready var skip_intro_label: Label = $OverlayHUD/BossIntroOverlay/SkipLabel
 
@@ -209,7 +212,6 @@ func _award_defeat_points(points: int) -> void:
 		_save_best_score()
 		best_score_label.text = Locale.t("best_score") % best_score
 	if is_instance_valid(player):
-		player.set_ship_tier(score / maxi(points_per_tier, 1))
 		player.on_enemy_killed()
 
 
@@ -274,7 +276,10 @@ func _spawn_boss_now() -> void:
 	active_boss = boss
 	_play_music(BOSS_MUSIC)
 	boss_bar_container.visible = true
-	boss_name_label.text = boss.get_boss_name()
+	if loop_count > 0:
+		boss_name_label.text = "%s  [LOOP %d]" % [boss.get_boss_name(), loop_count + 1]
+	else:
+		boss_name_label.text = boss.get_boss_name()
 	boss_hp_bar.max_value = boss.max_hp
 	boss_hp_bar.value = boss.hp
 
@@ -373,12 +378,22 @@ func _finish_boss_defeat(death_position: Vector2, points: int, wreck: Node2D, de
 			return
 	if not game_over_panel.visible:
 		boss_bar_container.hide()
+		if is_instance_valid(player):
+			player.set_ship_tier(next_boss_index)
 		await get_tree().create_timer(0.5, false).timeout
 		if not is_inside_tree():
 			return
 	_boss_defeat_pending = false
 	if game_over_panel.visible or not is_instance_valid(player):
 		return
+
+	# Son boss yenildiyse yeni Loop'a geçiş tebrik ve onay ekranını göster
+	var bosses_per_loop := BOSS_THRESHOLDS.size()
+	if next_boss_index > 0 and next_boss_index % bosses_per_loop == 0:
+		var completed_loop := next_boss_index / bosses_per_loop
+		await _show_loop_complete_modal(defeated_boss_name, completed_loop)
+		if not is_inside_tree() or game_over_panel.visible or not is_instance_valid(player):
+			return
 
 	var excluded: Array[String] = []
 	if player.has_dash_nova:
@@ -390,6 +405,23 @@ func _finish_boss_defeat(death_position: Vector2, points: int, wreck: Node2D, de
 	if player.nano_repair_active:
 		excluded.append("nano_repair")
 	upgrade_panel.show_choices(excluded)
+
+
+func _show_loop_complete_modal(final_boss_name: String, completed_loop: int) -> void:
+	var next_loop := completed_loop + 1
+	loop_title_label.text = Locale.t("loop_victory_title") % completed_loop
+	loop_body_label.text = Locale.t("loop_victory_body") % [final_boss_name, next_loop]
+	loop_continue_button.text = Locale.t("loop_victory_continue") % next_loop
+	loop_complete_panel.visible = true
+	TouchControls.set_mode(TouchControls.Mode.HIDDEN)
+	get_tree().paused = true
+	loop_continue_button.grab_focus()
+	await loop_continue_button.pressed
+	if not is_inside_tree():
+		return
+	loop_complete_panel.visible = false
+	get_tree().paused = false
+	TouchControls.set_mode(TouchControls.Mode.SPACE)
 
 
 func _clear_space_hazards() -> void:

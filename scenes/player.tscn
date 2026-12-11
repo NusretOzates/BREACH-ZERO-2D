@@ -20,6 +20,18 @@ radius = 16.0
 [sub_resource type="CircleShape2D" id="CircleShape2D_hitbox"]
 radius = 18.0
 
+[sub_resource type="Gradient" id="Gradient_engine_light"]
+offsets = PackedFloat32Array(0, 0.45, 1)
+colors = PackedColorArray(1, 1, 1, 1, 0.52, 0.52, 0.52, 0.52, 0, 0, 0, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_engine_light"]
+gradient = SubResource("Gradient_engine_light")
+width = 256
+height = 256
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(0.5, 0)
+
 [node name="Player" type="CharacterBody2D" unique_id=1500817077]
 script = ExtResource("1_player")
 bullet_scene = ExtResource("2_bullet")
@@ -27,6 +39,14 @@ rocket_scene = ExtResource("5_rocket")
 explosion_scene = ExtResource("6_explosion")
 
 [node name="ShipVisual" type="Node2D" parent="." unique_id=927950000]
+
+[node name="EngineLight" type="PointLight2D" parent="ShipVisual"]
+position = Vector2(-12, 0)
+color = Color(0.35, 0.9, 1, 1)
+energy = 0.7
+texture = SubResource("GradientTexture2D_engine_light")
+texture_scale = 2.0
+height = 50.0
 
 [node name="ThrusterParticles" type="CPUParticles2D" parent="ShipVisual" unique_id=743565858]
 position = Vector2(-32, 0)

@@ -113,10 +113,25 @@ func _spawn_player() -> void:
 	_hp_max = player.max_hp
 
 
+func _get_ship_theme_index() -> int:
+	match deck_subtitle_key:
+		"deck_01_sub":
+			return 0
+		"deck_02_sub":
+			return 1
+		"deck_03_sub":
+			return 2
+		"deck_04_sub":
+			return 3
+		_:
+			return 4
+
+
 func _spawn_enemies() -> void:
 	if enemy_scene == null or enemy_spawns.is_empty():
 		return
 	var total := enemy_count if enemy_count > 0 else enemy_spawns.size()
+	var theme_idx := _get_ship_theme_index()
 	_enemies_remaining = 0
 	for i in range(total):
 		var spawn_marker := enemy_spawns[i % enemy_spawns.size()]
@@ -126,6 +141,7 @@ func _spawn_enemies() -> void:
 		var spread_x := float((i / enemy_spawns.size()) * 46)
 		enemy.global_position = spawn_marker.global_position + Vector2(-spread_x, 0.0)
 		enemy.max_hp += enemy_hp_bonus
+		enemy.ship_theme_index = theme_idx
 		enemy.target = player
 		enemy.damaged.connect(_on_enemy_damaged)
 		enemy.defeated.connect(_on_enemy_defeated)

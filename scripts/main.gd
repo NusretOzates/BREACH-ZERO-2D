@@ -26,6 +26,13 @@ const BOSS_INTRO_PATHS: Array[String] = [
 	"res://assets/videos/prism_core_intro.ogv",
 	"res://assets/videos/apex_overlord_intro.ogv",
 ]
+const SPACE_BG_PATHS: Array[String] = [
+	"res://assets/sprites/space/space_bg.png",
+	"res://assets/sprites/space/space_bg_charger.png",
+	"res://assets/sprites/space/space_bg_hive.png",
+	"res://assets/sprites/space/space_bg_prism.png",
+	"res://assets/sprites/space/space_bg_overlord.png",
+]
 const MENU_MUSIC := preload("res://assets/music/space_adventure_bpm140.ogg")
 const EARLY_MUSIC := preload("res://assets/music/brute_force_loop.mp3")
 const BOSS_MUSIC := preload("res://assets/music/empacotatron_loop.ogg")
@@ -56,8 +63,13 @@ var _pending_wreck: Node2D = null
 var _warning_mode: String = "boss"
 var _breach_boss_name: String = ""
 var _restarting: bool = false
+var _last_enemy_shoot_ms: int = 0
+var _bg_fade_tween: Tween = null
+var _current_bg_sector: int = 0
 
 @onready var background_layer: CanvasLayer = $BackgroundLayer
+@onready var space_backdrop: TextureRect = $BackgroundLayer/SpaceBackdrop
+@onready var space_backdrop_fade: TextureRect = $BackgroundLayer/SpaceBackdropFade
 @onready var music_player: AudioStreamPlayer = $MusicPlayer
 @onready var start_panel: Control = $OverlayHUD/StartPanel
 @onready var start_title_label: Label = $OverlayHUD/StartPanel/StartBox/Title
@@ -77,6 +89,8 @@ var _restarting: bool = false
 @onready var restart_button: Button = $OverlayHUD/GameOverPanel/RestartButton
 @onready var explosion_sfx: AudioStreamPlayer = $ExplosionSFX
 @onready var boss_alarm: AudioStreamPlayer = $BossAlarm
+@onready var final_boss_alarm: AudioStreamPlayer = $FinalBossAlarm
+@onready var enemy_shoot_sfx: AudioStreamPlayer = $EnemyShootSFX
 @onready var hit_sfx: AudioStreamPlayer = $HitSFX
 @onready var boss_bar_container: VBoxContainer = $HUD/BossBarContainer
 @onready var boss_name_label: Label = $HUD/BossBarContainer/BossNameLabel
@@ -189,6 +203,39 @@ func toggle_music_muted() -> bool:
 	return _music_muted
 
 
+func play_enemy_shoot_sfx(pitch_min: float = 0.88, pitch_max: float = 1.12) -> void:
+	if not is_instance_valid(enemy_shoot_sfx) or game_over_panel.visible:
+		return
+	var now_ms := Time.get_ticks_msec()
+	if now_ms - _last_enemy_shoot_ms < 75:
+		return
+	_last_enemy_shoot_ms = now_ms
+	enemy_shoot_sfx.pitch_scale = randf_range(pitch_min, pitch_max)
+	enemy_shoot_sfx.play()
+
+
+func _transition_space_sector(sector_idx: int) -> void:
+	var target_sector := sector_idx % SPACE_BG_PATHS.size()
+	if target_sector == _current_bg_sector:
+		return
+	var next_tex := load(SPACE_BG_PATHS[target_sector]) as Texture2D
+	if next_tex == null:
+		return
+	_current_bg_sector = target_sector
+	if _bg_fade_tween:
+		_bg_fade_tween.kill()
+	space_backdrop_fade.texture = next_tex
+	space_backdrop_fade.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	_bg_fade_tween = create_tween()
+	_bg_fade_tween.tween_property(space_backdrop_fade, "modulate:a", 1.0, 1.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_bg_fade_tween.tween_callback(func() -> void:
+		if is_instance_valid(space_backdrop) and is_instance_valid(space_backdrop_fade):
+			space_backdrop.texture = next_tex
+			space_backdrop_fade.modulate = Color(1.0, 1.0, 1.0, 0.0)
+			space_backdrop_fade.texture = null
+	)
+
+
 func _on_spawn_timer_timeout() -> void:
 	if enemy_scene == null or game_over_panel.visible or not is_instance_valid(player):
 		return
@@ -284,8 +331,10 @@ func _check_boss_threshold() -> bool:
 	_boss_incoming = true
 	spawn_timer.stop()
 	warning_label.show()
-	boss_alarm.play()
-	get_tree().create_timer(boss_alarm.stream.get_length(), false).timeout.connect(_spawn_boss)
+	var is_final_boss := (next_boss_index % BOSS_SCORE_GAPS.size()) == (BOSS_SCORE_GAPS.size() - 1)
+	var alarm_player := final_boss_alarm if is_final_boss else boss_alarm
+	alarm_player.play()
+	get_tree().create_timer(alarm_player.stream.get_length(), false).timeout.connect(_spawn_boss)
 	return true
 
 
@@ -300,6 +349,7 @@ func _spawn_boss() -> void:
 		var intro_stream := load(BOSS_INTRO_PATHS[next_boss_index]) as VideoStream
 		if intro_stream != null:
 			boss_alarm.stop()
+			final_boss_alarm.stop()
 			music_player.stream_paused = true
 			get_tree().paused = true
 			boss_intro_overlay.intro_finished.connect(_on_boss_intro_finished, CONNECT_ONE_SHOT)
@@ -434,6 +484,7 @@ func _finish_boss_defeat(death_position: Vector2, points: int, wreck: Node2D, de
 			return
 	if not game_over_panel.visible:
 		boss_bar_container.hide()
+		_transition_space_sector(next_boss_index)
 		if is_instance_valid(player):
 			player.set_ship_tier(next_boss_index)
 		await get_tree().create_timer(0.5, false).timeout
@@ -541,6 +592,7 @@ func _on_player_died() -> void:
 	spawn_timer.stop()
 	pickup_spawn_timer.stop()
 	boss_alarm.stop()
+	final_boss_alarm.stop()
 	warning_label.hide()
 	boss_bar_container.hide()
 	if is_instance_valid(player):

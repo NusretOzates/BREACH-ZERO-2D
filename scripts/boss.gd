@@ -246,7 +246,10 @@ func _spawn_enemy_bullet(dir: Vector2, spd: float) -> void:
 	b.direction = dir
 	b.speed = spd
 	b.rotation = dir.angle()
-	get_tree().current_scene.add_child(b)
+	var root := get_tree().current_scene
+	root.add_child(b)
+	if root.has_method("play_enemy_shoot_sfx"):
+		root.play_enemy_shoot_sfx(0.76, 0.94)
 
 
 func _spawn_minions(count: int) -> void:

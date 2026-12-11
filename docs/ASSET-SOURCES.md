@@ -21,9 +21,11 @@ Boss alarmı, normal lazer atışı ve roket çıkış sesi OpenGameArt üzerind
 
 | Dosya | Kaynak ve lisans |
 |---|---|
-| [boss_alarm.wav](../assets/sfx/boss_alarm.wav) | **Alarm 2** — Frenchyboy ([OpenGameArt, CC0](https://opengameart.org/content/alarm-2)), 3,2 saniyelik yumuşak fade-out'lu uyarlama |
-| [shoot.wav](../assets/sfx/shoot.wav) | **60 CC0 Sci-Fi SFX (`sfx_02a`)** — rubberduck ([OpenGameArt, CC0](https://opengameart.org/content/60-cc0-sci-fi-sfx)), 0,20 sn kısa plazma atışı |
-| [rocket_shot.wav](../assets/sfx/rocket_shot.wav) | **60 CC0 Sci-Fi SFX (`sfx_04b`)** — rubberduck ([OpenGameArt, CC0](https://opengameart.org/content/60-cc0-sci-fi-sfx)), 0,38 sn ağır roket çıkışı |
+| [boss_alarm.wav](../assets/sfx/boss_alarm.wav) | **Sirens and Alarm Noise (`siren.mp3`)** — aquinn ([OpenGameArt, CC0](https://opengameart.org/content/sirens-and-alarm-noise)), Boss 1–4 alarmı (3,4 sn) |
+| [final_boss_alarm.wav](../assets/sfx/final_boss_alarm.wav) | **Sirens and Alarm Noise (`siren.mp3`, 22. sn bölümü)** — aquinn ([OpenGameArt, CC0](https://opengameart.org/content/sirens-and-alarm-noise)), Apex Overlord son boss sireni (3,5 sn) |
+| [shoot.wav](../assets/sfx/shoot.wav) | **512 Sound Effects (`sfx_wpn_laser10.wav`)** — Juhani Junkala ([OpenGameArt, CC0](https://opengameart.org/content/512-sound-effects-8-bit-style)) |
+| [rocket_shot.wav](../assets/sfx/rocket_shot.wav) | **512 Sound Effects (`sfx_wpn_missilelaunch.wav`)** — Juhani Junkala ([OpenGameArt, CC0](https://opengameart.org/content/512-sound-effects-8-bit-style)) |
+| [enemy_shoot.wav](../assets/sfx/enemy_shoot.wav) | **512 Sound Effects (`sfx_wpn_laser1.wav`)** — Juhani Junkala ([OpenGameArt, CC0](https://opengameart.org/content/512-sound-effects-8-bit-style)) |
 
 `explosion.wav`, `hit.wav`, `pickup.wav` ve boarding kılıç/zıplama/dodge efektleri proje içi DSP sentezi ile üretilmiştir.
 

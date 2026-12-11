@@ -9,9 +9,62 @@ signal defeated(enemy: BoardingEnemy)
 
 enum State { PATROL, CHASE, WINDUP, ATTACK, HURT }
 
+const THEME_SHADER := preload("res://assets/shaders/boarding_enemy_theme.gdshader")
+const SHIP_THEMES: Array[Dictionary] = [
+	# 0: The Sentinel (Çelik Mavi Zırh + Altın Plazma)
+	{
+		"strength": 1.0,
+		"armor": Color(0.20, 0.54, 0.96),
+		"desat": 0.0,
+		"bright": 1.05,
+		"blade": Color(1.0, 0.78, 0.22),
+		"boost": 1.25,
+		"metal": Color(0.84, 0.93, 1.05),
+		"metal_str": 0.30,
+	},
+	# 1: Crimson Charger (Yanık Kömür Zırh + Lav Turuncusu Plazma)
+	{
+		"strength": 1.0,
+		"armor": Color(0.42, 0.26, 0.22),
+		"desat": 0.25,
+		"bright": 0.92,
+		"blade": Color(1.0, 0.42, 0.08),
+		"boost": 1.32,
+		"metal": Color(1.05, 0.88, 0.80),
+		"metal_str": 0.28,
+	},
+	# 2: Hive Carrier (Biyo-Mor Kitin Zırh + Asit Yeşili Plazma)
+	{
+		"strength": 1.0,
+		"armor": Color(0.58, 0.22, 0.94),
+		"desat": 0.0,
+		"bright": 1.05,
+		"blade": Color(0.28, 1.0, 0.48),
+		"boost": 1.30,
+		"metal": Color(0.92, 0.82, 1.08),
+		"metal_str": 0.30,
+	},
+	# 3: Prism Core (Gümüş-Beyaz Kristal Zırh + Turkuaz Plazma)
+	{
+		"strength": 1.0,
+		"armor": Color(0.86, 0.95, 1.0),
+		"desat": 0.75,
+		"bright": 1.18,
+		"blade": Color(0.18, 0.96, 1.0),
+		"boost": 1.32,
+		"metal": Color(0.95, 1.0, 1.08),
+		"metal_str": 0.32,
+	},
+	# 4: Apex Overlord (Orijinal Kızıl-Obsidyen)
+	{
+		"strength": 0.0,
+	},
+]
+
 @export_group("Statlar")
 @export var max_hp: int = 6
 @export var attack_damage: int = 1
+@export var ship_theme_index: int = 4
 
 @export_group("Devriye & Yakınlık Sensörü")
 @export var aggro_radius: float = 300.0
@@ -82,6 +135,29 @@ func _ready() -> void:
 	_patrol_dir = -1 if randf() < 0.5 else 1
 	facing_dir = _patrol_dir
 	_apply_facing()
+	apply_ship_theme(ship_theme_index)
+
+
+func apply_ship_theme(theme_idx: int) -> void:
+	ship_theme_index = clampi(theme_idx, 0, SHIP_THEMES.size() - 1)
+	if not is_node_ready() or not is_instance_valid(anim_sprite):
+		return
+	var cfg: Dictionary = SHIP_THEMES[ship_theme_index]
+	var strength := float(cfg.get("strength", 0.0))
+	if strength <= 0.001:
+		anim_sprite.material = null
+		return
+	var mat := ShaderMaterial.new()
+	mat.shader = THEME_SHADER
+	mat.set_shader_parameter("theme_strength", strength)
+	mat.set_shader_parameter("armor_tint", cfg["armor"])
+	mat.set_shader_parameter("armor_desaturate", float(cfg["desat"]))
+	mat.set_shader_parameter("armor_brightness", float(cfg["bright"]))
+	mat.set_shader_parameter("blade_color", cfg["blade"])
+	mat.set_shader_parameter("blade_boost", float(cfg["boost"]))
+	mat.set_shader_parameter("metal_tint", cfg["metal"])
+	mat.set_shader_parameter("metal_tint_strength", float(cfg["metal_str"]))
+	anim_sprite.material = mat
 
 
 func _physics_process(delta: float) -> void:

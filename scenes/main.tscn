@@ -13,6 +13,8 @@
 [ext_resource type="PackedScene" path="res://scenes/boss.tscn" id="12_boss"]
 [ext_resource type="Script" path="res://scripts/upgrade_panel.gd" id="13_upgrade_panel"]
 [ext_resource type="AudioStream" path="res://assets/sfx/boss_alarm.wav" id="14_boss_alarm"]
+[ext_resource type="AudioStream" path="res://assets/sfx/final_boss_alarm.wav" id="17_final_boss_alarm"]
+[ext_resource type="AudioStream" path="res://assets/sfx/enemy_shoot.wav" id="18_enemy_shoot"]
 [ext_resource type="Script" path="res://scripts/boss_intro_overlay.gd" id="15_boss_intro_overlay"]
 [ext_resource type="Texture2D" path="res://assets/sprites/space/space_bg.png" id="16_space_bg"]
 
@@ -117,6 +119,17 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 texture = ExtResource("16_space_bg")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="SpaceBackdropFade" type="TextureRect" parent="BackgroundLayer"]
+modulate = Color(1, 1, 1, 0)
+texture_filter = 6
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 expand_mode = 1
 stretch_mode = 6
 
@@ -596,6 +609,15 @@ stream = ExtResource("7_hit_sfx")
 [node name="BossAlarm" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("14_boss_alarm")
 volume_db = -8.0
+
+[node name="FinalBossAlarm" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("17_final_boss_alarm")
+volume_db = -7.0
+
+[node name="EnemyShootSFX" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("18_enemy_shoot")
+volume_db = -12.0
+max_polyphony = 6
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Environment_glow")

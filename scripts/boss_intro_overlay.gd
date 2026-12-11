@@ -14,6 +14,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
 	video_player.finished.connect(_finish_intro)
+	TouchControls.orientation_block_changed.connect(_on_orientation_block_changed)
 
 
 func play_intro(stream: VideoStream) -> void:
@@ -27,17 +28,18 @@ func play_intro(stream: VideoStream) -> void:
 	skip_label.visible = true
 	video_player.stream = stream
 	video_player.play()
+	video_player.paused = TouchControls.is_orientation_blocked()
 
 
 func _process(delta: float) -> void:
-	if not _is_playing:
+	if not _is_playing or TouchControls.is_orientation_blocked():
 		return
 	if _skip_delay > 0.0:
 		_skip_delay = maxf(0.0, _skip_delay - delta)
 
 
 func _input(event: InputEvent) -> void:
-	if not _is_playing:
+	if not _is_playing or TouchControls.is_orientation_blocked():
 		return
 
 	var is_skip_key := false
@@ -74,3 +76,8 @@ func _finish_intro() -> void:
 	video_player.stop()
 	visible = false
 	intro_finished.emit()
+
+
+func _on_orientation_block_changed(blocked: bool) -> void:
+	if _is_playing:
+		video_player.paused = blocked

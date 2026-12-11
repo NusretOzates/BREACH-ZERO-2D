@@ -9,9 +9,9 @@ uniform float normal_depth : hint_range(0.0, 3.0) = 1.4;
 uniform bool flip_normal_y = true;
 uniform bool foreground_only = false;
 uniform float fg_depth_min : hint_range(0.0, 1.0) = 0.70;
-uniform float fg_side_margin : hint_range(0.0, 0.25) = 0.108;
-uniform float fg_floor_y_min : hint_range(0.0, 1.0) = 0.918;
-uniform float fg_ceiling_y_max : hint_range(0.0, 0.25) = 0.11;
+uniform float fg_side_margin : hint_range(0.0, 0.25) = 0.050;
+uniform float fg_floor_y_min : hint_range(0.0, 1.0) = 0.922;
+uniform float fg_ceiling_y_max : hint_range(0.0, 0.25) = 0.10;
 
 void fragment() {
 	float depth = texture(depth_map, UV).r;

@@ -8,6 +8,11 @@ extends CanvasLayer
 enum Mode { HIDDEN, SPACE, BOARDING }
 
 signal touch_state_changed(active: bool)
+signal orientation_block_changed(blocked: bool)
+
+const BOARDING_CONTROL_HEIGHT := 160.0
+const CONTROL_PANEL_COLOR := Color(0.025, 0.055, 0.10)
+const ROTATION_BACKDROP := preload("res://assets/sprites/space/space_bg.png")
 
 var mode: Mode = Mode.HIDDEN
 var touch_detected: bool = false
@@ -37,6 +42,11 @@ var _knob_radius: float = 26.0
 var _buttons: Dictionary = {}
 
 var _draw_layer: Control = null
+var _rotation_panel: ColorRect
+var _rotation_title: Label
+var _rotation_body: Label
+var _paused_before_rotation := false
+var _has_mobile_pointer := false
 
 
 func _ready() -> void:
@@ -44,18 +54,23 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	# Windows dokunmatik laptoplarda fareyi kilitlememek için yalnızca mobil OS'te baştan aç;
 	# mobil web tarayıcılarında ilk InputEventScreenTouch ile anında açılır.
-	touch_detected = OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios")
+	_has_mobile_pointer = OS.has_feature("mobile")
+	if OS.has_feature("web"):
+		_has_mobile_pointer = OS.has_feature("web_android") or OS.has_feature("web_ios") or bool(JavaScriptBridge.eval("matchMedia('(pointer: coarse)').matches", true))
+	touch_detected = _has_mobile_pointer
 
 	_draw_layer = Control.new()
 	_draw_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_draw_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_draw_layer.draw.connect(_on_draw_controls)
 	add_child(_draw_layer)
+	_create_rotation_panel()
 
-	get_viewport().size_changed.connect(_rebuild_layout)
+	get_viewport().size_changed.connect(_on_viewport_size_changed)
 	Locale.language_changed.connect(_on_language_changed)
 	_rebuild_layout()
 	_update_visibility()
+	_update_orientation.call_deferred()
 
 
 func _notification(what: int) -> void:
@@ -66,6 +81,105 @@ func _notification(what: int) -> void:
 func _on_language_changed(_lang: String) -> void:
 	if _draw_layer:
 		_draw_layer.queue_redraw()
+	_rotation_title.text = Locale.t("rotate_title")
+	_rotation_body.text = Locale.t("rotate_body")
+
+
+func is_orientation_blocked() -> bool:
+	return is_instance_valid(_rotation_panel) and _rotation_panel.visible
+
+
+func _create_rotation_panel() -> void:
+	_rotation_panel = ColorRect.new()
+	_rotation_panel.color = CONTROL_PANEL_COLOR
+	_rotation_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_rotation_panel.hide()
+	add_child(_rotation_panel)
+
+	var backdrop := TextureRect.new()
+	backdrop.texture = ROTATION_BACKDROP
+	backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	backdrop.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	backdrop.modulate = Color(0.37, 0.45, 0.61)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_rotation_panel.add_child(backdrop)
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	var center := CenterContainer.new()
+	_rotation_panel.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override("separation", 22)
+	center.add_child(stack)
+
+	var icon := Control.new()
+	icon.custom_minimum_size = Vector2(248.0, 210.0)
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.draw.connect(_draw_rotation_icon.bind(icon))
+	stack.add_child(icon)
+
+	_rotation_title = Label.new()
+	_rotation_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_rotation_title.add_theme_font_size_override("font_size", 66)
+	_rotation_title.add_theme_color_override("font_outline_color", CONTROL_PANEL_COLOR)
+	_rotation_title.add_theme_constant_override("outline_size", 10)
+	stack.add_child(_rotation_title)
+	_rotation_body = Label.new()
+	_rotation_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_rotation_body.add_theme_font_size_override("font_size", 44)
+	_rotation_body.add_theme_color_override("font_color", Color(0.68, 0.84, 0.94))
+	_rotation_body.add_theme_color_override("font_outline_color", CONTROL_PANEL_COLOR)
+	_rotation_body.add_theme_constant_override("outline_size", 8)
+	stack.add_child(_rotation_body)
+	_on_language_changed("")
+
+
+func _draw_rotation_icon(icon: Control) -> void:
+	var cyan := Color(0.42, 0.90, 1.0)
+	var phone_center := Vector2(icon.size.x * 0.5, 143.0)
+	var phone_size := Vector2(224.0, 108.0)
+	var phone := StyleBoxFlat.new()
+	phone.bg_color = Color(0.025, 0.055, 0.10, 0.65)
+	phone.border_color = cyan
+	phone.set_border_width_all(7)
+	phone.set_corner_radius_all(19)
+	icon.draw_style_box(phone, Rect2(phone_center - phone_size * 0.5, phone_size))
+	icon.draw_line(phone_center + Vector2(83.0, -14.0), phone_center + Vector2(83.0, 14.0), cyan, 6.0, true)
+
+	var arc_center := phone_center - Vector2(0.0, 25.0)
+	var arc_radius := 104.0
+	var end_angle := -0.68
+	icon.draw_arc(arc_center, arc_radius, -2.70, end_angle, 32, cyan, 7.0, true)
+	var arc_radial := Vector2.from_angle(end_angle)
+	var arrow_direction := Vector2(-arc_radial.y, arc_radial.x)
+	var arrow_tip := arc_center + arc_radial * arc_radius
+	var arrow_tail := arrow_tip - arrow_direction * 22.0
+	icon.draw_line(arrow_tail - arc_radial * 11.0, arrow_tip, cyan, 7.0, true)
+	icon.draw_line(arrow_tip, arrow_tail + arc_radial * 11.0, cyan, 7.0, true)
+
+
+func _update_orientation() -> void:
+	var frame := get_viewport().get_visible_rect().size
+	var blocked := is_touch_active() and frame.y > frame.x
+	if blocked == is_orientation_blocked():
+		return
+
+	_release_all_inputs()
+	if blocked:
+		_paused_before_rotation = get_tree().paused
+		get_tree().paused = true
+	else:
+		get_tree().paused = _paused_before_rotation
+	_rotation_panel.visible = blocked
+	orientation_block_changed.emit(blocked)
+	_update_visibility()
+
+
+func _on_viewport_size_changed() -> void:
+	_release_all_inputs()
+	_rebuild_layout()
+	_update_orientation()
 
 
 func is_touch_active() -> bool:
@@ -103,17 +217,18 @@ func set_mode(new_mode: Mode) -> void:
 
 
 func _update_visibility() -> void:
-	visible = is_touch_active() and mode != Mode.HIDDEN and not get_tree().paused
+	_draw_layer.visible = is_touch_active() and mode != Mode.HIDDEN and not get_tree().paused
 	if _draw_layer:
 		_draw_layer.queue_redraw()
 
 
 func _process(_delta: float) -> void:
+	_update_orientation()
 	var should_show := is_touch_active() and mode != Mode.HIDDEN and not get_tree().paused
-	if visible != should_show:
+	if _draw_layer.visible != should_show:
 		if not should_show:
 			_release_all_inputs()
-		visible = should_show
+		_draw_layer.visible = should_show
 		_draw_layer.queue_redraw()
 
 
@@ -134,10 +249,10 @@ func _rebuild_layout() -> void:
 
 	_buttons.clear()
 	# Pause butonu: Boss HP barı veya DeckLabel ile çakışmaması için sol üst HP'nin altında
-	var pause_pos := Vector2(46.0, 114.0) if mode == Mode.SPACE else Vector2(46.0, 74.0)
+	var pause_pos := Vector2(70.0, 128.0) if mode == Mode.SPACE else Vector2(70.0, 95.0)
 	_buttons["pause"] = {
 		"pos": pause_pos,
-		"radius": 22.0,
+		"radius": 34.0,
 		"action": "",
 		"label_key": "",
 		"static_label": "II",
@@ -155,8 +270,13 @@ func _rebuild_layout() -> void:
 			"tap_only": true,
 		}
 	elif mode == Mode.BOARDING:
-		var right_x := vp.x - pad_x - 60.0
-		var right_y := vp.y - pad_y - 56.0
+		var right_x := vp.x - pad_x - 48.0
+		var right_y := vp.y - BOARDING_CONTROL_HEIGHT * 0.5
+		_stick_radius = 47.0
+		_knob_radius = 20.0
+		_move_home = Vector2(pad_x + 62.0, right_y - 3.0)
+		if _move_finger == -1:
+			_move_center = _move_home
 		_buttons["slash"] = {
 			"pos": Vector2(right_x, right_y),
 			"radius": 44.0,
@@ -166,16 +286,16 @@ func _rebuild_layout() -> void:
 			"tap_only": true,
 		}
 		_buttons["jump"] = {
-			"pos": Vector2(right_x - 8.0, right_y - 116.0),
-			"radius": 38.0,
+			"pos": Vector2(right_x - 108.0, right_y),
+			"radius": 42.0,
 			"action": "jump",
 			"label_key": "touch_jump",
 			"color": Color(0.4, 1.0, 0.72, 0.90),
 			"tap_only": false,
 		}
 		_buttons["dodge"] = {
-			"pos": Vector2(right_x - 118.0, right_y - 10.0),
-			"radius": 36.0,
+			"pos": Vector2(right_x - 216.0, right_y),
+			"radius": 42.0,
 			"action": "",
 			"label_key": "touch_dodge",
 			"color": Color(1.0, 0.8, 0.3, 0.90),
@@ -192,29 +312,37 @@ func _input(event: InputEvent) -> void:
 			force_show_desktop = not force_show_desktop
 			if not force_show_desktop:
 				_release_all_inputs()
+			_update_orientation()
 			_update_visibility()
 			touch_state_changed.emit(is_touch_active())
 			get_viewport().set_input_as_handled()
 			return
 		# Gerçek klavye tuşu basıldığında dokunmatik modu (F9 zorlaması yoksa) kapat
-		if touch_detected and not force_show_desktop and event.device >= 0:
+		if touch_detected and not _has_mobile_pointer and not force_show_desktop and event.device >= 0:
 			touch_detected = false
 			_release_all_inputs()
+			_update_orientation()
 			_update_visibility()
 			touch_state_changed.emit(is_touch_active())
 
 	if event is InputEventScreenTouch:
 		if not touch_detected:
 			touch_detected = true
+			_update_orientation()
 			_update_visibility()
 			touch_state_changed.emit(is_touch_active())
-		if visible and not get_tree().paused:
+	if is_orientation_blocked():
+		get_viewport().set_input_as_handled()
+		return
+
+	if event is InputEventScreenTouch:
+		if _draw_layer.visible:
 			if _handle_pointer(event.index, event.position, event.pressed, false):
 				get_viewport().set_input_as_handled()
-	elif event is InputEventScreenDrag and visible and not get_tree().paused:
+	elif event is InputEventScreenDrag and _draw_layer.visible:
 		if _handle_pointer(event.index, event.position, true, true):
 			get_viewport().set_input_as_handled()
-	elif force_show_desktop and visible and not get_tree().paused:
+	elif force_show_desktop and _draw_layer.visible:
 		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 			if _handle_pointer(99, event.position, event.pressed, false):
 				get_viewport().set_input_as_handled()
@@ -273,13 +401,15 @@ func _handle_pointer(finger_id: int, pos: Vector2, pressed: bool, is_drag: bool)
 		_draw_layer.queue_redraw()
 		return true
 
-	# Her iki modda da sol yarıda dokunduğun yerde serbest (floating) hareket joystick'i açılır
+	# Gemi baskınında joystick yalnızca kontrol şeridinde başlar.
 	var vp := get_viewport().get_visible_rect().size
-	if pos.x < vp.x * 0.5 and pos.y > 140.0 and _move_finger == -1:
+	var control_top := vp.y - BOARDING_CONTROL_HEIGHT if mode == Mode.BOARDING else 140.0
+	if pos.x < vp.x * 0.5 and pos.y > control_top and _move_finger == -1:
 		_move_finger = finger_id
+		var min_y := control_top + _stick_radius if mode == Mode.BOARDING else control_top
 		_move_center = Vector2(
 			clampf(pos.x, _stick_radius + 16.0, vp.x * 0.45),
-			clampf(pos.y, 140.0, vp.y - _stick_radius - 16.0)
+			clampf(pos.y, min_y, vp.y - _stick_radius - 24.0)
 		)
 		_update_move_stick(pos)
 		_draw_layer.queue_redraw()
@@ -380,15 +510,20 @@ func _release_all_inputs() -> void:
 
 
 func _on_draw_controls() -> void:
-	if not visible:
-		return
-
 	var font := ThemeDB.fallback_font
 	if mode == Mode.SPACE:
-		_draw_joystick(_move_center, move_vector, Color(0.3, 0.85, 1.0, 0.48), Locale.t("touch_move"), font)
-		_draw_joystick(_aim_center, aim_vector, Color(1.0, 0.45, 0.45, 0.40), Locale.t("touch_aim_auto"), font)
+		_draw_joystick(_move_center, move_vector, Color(0.3, 0.85, 1.0), Locale.t("touch_move"), font, _move_finger != -1)
+		_draw_joystick(_aim_center, aim_vector, Color(1.0, 0.45, 0.45), Locale.t("touch_aim_auto"), font, _aim_finger != -1)
 	elif mode == Mode.BOARDING:
-		_draw_joystick(_move_center, move_vector, Color(0.3, 0.85, 1.0, 0.48), Locale.t("touch_move"), font)
+		var frame := _draw_layer.size
+		var top := frame.y - BOARDING_CONTROL_HEIGHT
+		_draw_layer.draw_rect(Rect2(0.0, top, frame.x, BOARDING_CONTROL_HEIGHT), CONTROL_PANEL_COLOR)
+		_draw_layer.draw_line(Vector2(0.0, top), Vector2(frame.x, top), Color(0.24, 0.54, 0.66), 2.0)
+		_draw_joystick(_move_center, move_vector, Color(0.3, 0.85, 1.0), Locale.t("touch_move"), font, _move_finger != -1)
+		var hint := Locale.t("boarding_controls_touch")
+		var hint_size := font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
+		var hint_center := (frame.x * 0.45 + 30.0)
+		_draw_layer.draw_string(font, Vector2(hint_center - hint_size.x * 0.5, top + 28.0), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.72, 0.88, 0.96))
 
 	var active_keys := _button_fingers.values()
 	for key: String in _buttons.keys():
@@ -404,16 +539,17 @@ func _on_draw_controls() -> void:
 
 		var label_key: String = btn.get("label_key", "")
 		var label: String = Locale.t(label_key) if label_key != "" else str(btn.get("static_label", ""))
-		var fsize := 13 if label.length() > 2 else 18
+		var fsize := 20 if label.length() > 2 else 24
 		var tsize := font.get_string_size(label, HORIZONTAL_ALIGNMENT_CENTER, -1, fsize)
 		_draw_layer.draw_string(font, pos + Vector2(-tsize.x * 0.5, fsize * 0.35), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color(0.95, 0.98, 1.0, 0.94))
 
 
-func _draw_joystick(center: Vector2, vec: Vector2, col: Color, caption: String, font: Font) -> void:
-	_draw_layer.draw_circle(center, _stick_radius, Color(col.r, col.g, col.b, 0.12))
-	_draw_layer.draw_arc(center, _stick_radius, 0.0, TAU, 40, Color(col.r, col.g, col.b, 0.62), 2.5, true)
+func _draw_joystick(center: Vector2, vec: Vector2, col: Color, caption: String, font: Font, engaged: bool = true) -> void:
+	var opacity := 1.0 if engaged else 0.58
+	_draw_layer.draw_circle(center, _stick_radius, Color(col.r, col.g, col.b, 0.12 * opacity))
+	_draw_layer.draw_arc(center, _stick_radius, 0.0, TAU, 40, Color(col.r, col.g, col.b, 0.62 * opacity), 2.5, true)
 	var knob_pos := center + vec * (_stick_radius - _knob_radius * 0.35)
-	_draw_layer.draw_circle(knob_pos, _knob_radius, Color(col.r, col.g, col.b, 0.44))
-	_draw_layer.draw_arc(knob_pos, _knob_radius, 0.0, TAU, 28, Color(0.85, 0.97, 1.0, 0.85), 2.0, true)
-	var tsize := font.get_string_size(caption, HORIZONTAL_ALIGNMENT_CENTER, -1, 12)
-	_draw_layer.draw_string(font, center + Vector2(-tsize.x * 0.5, _stick_radius + 18.0), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.8, 0.92, 1.0, 0.68))
+	_draw_layer.draw_circle(knob_pos, _knob_radius, Color(col.r, col.g, col.b, 0.44 * opacity))
+	_draw_layer.draw_arc(knob_pos, _knob_radius, 0.0, TAU, 28, Color(0.85, 0.97, 1.0, 0.85 * opacity), 2.0, true)
+	var tsize := font.get_string_size(caption, HORIZONTAL_ALIGNMENT_CENTER, -1, 19)
+	_draw_layer.draw_string(font, center + Vector2(-tsize.x * 0.5, _stick_radius + 20.0), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(0.8, 0.92, 1.0, 0.85))

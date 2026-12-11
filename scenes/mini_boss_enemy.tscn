@@ -1,0 +1,44 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/mini_boss_enemy.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/enemy_bullet.tscn" id="2_ebullet"]
+[ext_resource type="PackedScene" path="res://scenes/enemy.tscn" id="3_drone"]
+[ext_resource type="Texture2D" path="res://assets/sprites/space/boss1_sentinel.png" id="4_tex"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_mini"]
+radius = 21.0
+
+[node name="MiniBossEnemy" type="CharacterBody2D" groups=["enemies"]]
+script = ExtResource("1_script")
+enemy_bullet_scene = ExtResource("2_ebullet")
+drone_scene = ExtResource("3_drone")
+
+[node name="AimLine" type="Line2D" parent="."]
+visible = false
+points = PackedVector2Array(0, 0, 260, 0)
+width = 2.0
+default_color = Color(1, 0.25, 0.28, 0.65)
+
+[node name="Visual" type="Node2D" parent="."]
+
+[node name="ThrusterParticles" type="CPUParticles2D" parent="Visual"]
+position = Vector2(-22, 0)
+amount = 12
+lifetime = 0.2
+local_coords = false
+direction = Vector2(-1, 0)
+spread = 24.0
+gravity = Vector2(0, 0)
+initial_velocity_min = 45.0
+initial_velocity_max = 85.0
+scale_amount_min = 2.0
+scale_amount_max = 4.0
+color = Color(1, 0.65, 0.2, 0.85)
+
+[node name="Sprite2D" type="Sprite2D" parent="Visual"]
+texture_filter = 6
+scale = Vector2(0.033, 0.033)
+texture = ExtResource("4_tex")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_mini")

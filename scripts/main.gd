@@ -7,10 +7,11 @@ extends Node2D
 @export var boss_scene: PackedScene
 @export var explosion_scene: PackedScene
 @export var pickup_scene: PackedScene
-@export var min_spawn_wait: float = 0.28
+@export var min_spawn_wait: float = 0.34
 @export var debug_fast_bosses: bool = false
 
 const BOSS_DEFEAT_EFFECTS := preload("res://scenes/boss_defeat_effects.tscn")
+const MINI_BOSS_SCENE := preload("res://scenes/mini_boss_enemy.tscn")
 const BOARDING_LEVEL_PATHS: Array[String] = [
 	"res://scenes/boarding_arena.tscn",
 	"res://scenes/boarding_charger.tscn",
@@ -25,21 +26,37 @@ const BOSS_INTRO_PATHS: Array[String] = [
 	"res://assets/videos/prism_core_intro.ogv",
 	"res://assets/videos/apex_overlord_intro.ogv",
 ]
+const SPACE_BG_PATHS: Array[String] = [
+	"res://assets/sprites/space/space_bg.png",
+	"res://assets/sprites/space/space_bg_charger.png",
+	"res://assets/sprites/space/space_bg_hive.png",
+	"res://assets/sprites/space/space_bg_prism.png",
+	"res://assets/sprites/space/space_bg_overlord.png",
+]
 const MENU_MUSIC := preload("res://assets/music/space_adventure_bpm140.ogg")
 const EARLY_MUSIC := preload("res://assets/music/brute_force_loop.mp3")
 const BOSS_MUSIC := preload("res://assets/music/empacotatron_loop.ogg")
 const LATE_MUSIC := preload("res://assets/music/fight_looped.wav")
-const BOSS_THRESHOLDS: Array[int] = [100, 250, 450, 700, 1000]
-const DEBUG_BOSS_THRESHOLDS: Array[int] = [20, 60, 110, 170, 240]
+const BOARDING_MUSIC_PATH := "res://assets/music/boarding_action.ogg"
+const FINAL_BOSS_MUSIC_PATH := "res://assets/music/final_boss_battle.mp3"
+const LOOP_MUSIC_PATH := "res://assets/music/loop_space_theme.ogg"
+const BOSS_SCORE_GAPS: Array[int] = [85, 145, 200, 290, 380]
+const LOOP_BOSS_SCORE_GAP: int = 430
+const DEBUG_BOSS_SCORE_GAPS: Array[int] = [20, 35, 50, 65, 80]
+const WAVE_SPAWN_INTERVALS: Array[float] = [0.78, 0.62, 0.52, 0.45, 0.40]
+const LOOP_SPAWN_INTERVAL: float = 0.36
+const TANK_SPAWN_CHANCE: float = 0.15
+const MINI_BOSS_CHANCES: Array[float] = [0.0, 0.15, 0.22, 0.28, 0.35]
 
 const SAVE_PATH := "user://save.cfg"
+const SETTINGS_PATH := "user://settings.cfg"
 
 var score: int = 0
 var best_score: int = 0
 var _is_new_best: bool = false
-var _initial_spawn_wait: float
+var _music_muted: bool = false
 var next_boss_index: int = 0
-var next_boss_score: int = BOSS_THRESHOLDS[0]
+var next_boss_score: int = BOSS_SCORE_GAPS[0]
 var active_boss: Boss = null
 var active_boarding: BoardingArena = null
 var _boss_incoming := false
@@ -49,8 +66,14 @@ var _pending_wreck: Node2D = null
 var _warning_mode: String = "boss"
 var _breach_boss_name: String = ""
 var _restarting: bool = false
+var _last_enemy_shoot_ms: int = 0
+var _bg_fade_tween: Tween = null
+var _current_bg_sector: int = 0
+var _boarding_transition_active := false
 
 @onready var background_layer: CanvasLayer = $BackgroundLayer
+@onready var space_backdrop: TextureRect = $BackgroundLayer/SpaceBackdrop
+@onready var space_backdrop_fade: TextureRect = $BackgroundLayer/SpaceBackdropFade
 @onready var music_player: AudioStreamPlayer = $MusicPlayer
 @onready var start_panel: Control = $OverlayHUD/StartPanel
 @onready var start_title_label: Label = $OverlayHUD/StartPanel/StartBox/Title
@@ -70,6 +93,8 @@ var _restarting: bool = false
 @onready var restart_button: Button = $OverlayHUD/GameOverPanel/RestartButton
 @onready var explosion_sfx: AudioStreamPlayer = $ExplosionSFX
 @onready var boss_alarm: AudioStreamPlayer = $BossAlarm
+@onready var final_boss_alarm: AudioStreamPlayer = $FinalBossAlarm
+@onready var enemy_shoot_sfx: AudioStreamPlayer = $EnemyShootSFX
 @onready var hit_sfx: AudioStreamPlayer = $HitSFX
 @onready var boss_bar_container: VBoxContainer = $HUD/BossBarContainer
 @onready var boss_name_label: Label = $HUD/BossBarContainer/BossNameLabel
@@ -82,13 +107,14 @@ var _restarting: bool = false
 @onready var loop_continue_button: Button = $OverlayHUD/LoopCompletePanel/LoopBox/ContinueButton
 @onready var boss_intro_overlay: ColorRect = $OverlayHUD/BossIntroOverlay
 @onready var skip_intro_label: Label = $OverlayHUD/BossIntroOverlay/SkipLabel
+@onready var transition_fade: ColorRect = $OverlayHUD/TransitionFade
 
 var _current_hp_display: int = 3
 
 
 func _ready() -> void:
-	_initial_spawn_wait = spawn_timer.wait_time
-	next_boss_score = _get_boss_thresholds()[0]
+	next_boss_score = _get_boss_score_gap(0)
+	_update_spawn_interval()
 	player.died.connect(_on_player_died)
 	player.damaged.connect(_on_player_damaged)
 	spawn_timer.timeout.connect(_on_spawn_timer_timeout)
@@ -100,6 +126,7 @@ func _ready() -> void:
 	start_button.pressed.connect(_on_start_pressed)
 	start_language_button.pressed.connect(Locale.toggle_language)
 	_load_best_score()
+	_load_audio_settings()
 	Locale.language_changed.connect(_on_language_changed)
 	TouchControls.touch_state_changed.connect(_on_touch_state_changed)
 	_apply_localization()
@@ -123,8 +150,17 @@ func _exit_tree() -> void:
 		TouchControls.touch_state_changed.disconnect(_on_touch_state_changed)
 
 
-func _get_boss_thresholds() -> Array[int]:
-	return DEBUG_BOSS_THRESHOLDS if debug_fast_bosses else BOSS_THRESHOLDS
+func _get_boss_score_gap(boss_idx: int) -> int:
+	var use_fast_gaps := OS.is_debug_build() and debug_fast_bosses
+	var gaps := DEBUG_BOSS_SCORE_GAPS if use_fast_gaps else BOSS_SCORE_GAPS
+	if boss_idx < gaps.size():
+		return gaps[boss_idx]
+	return 85 if use_fast_gaps else LOOP_BOSS_SCORE_GAP
+
+
+func _update_spawn_interval() -> void:
+	var target_wait := WAVE_SPAWN_INTERVALS[next_boss_index] if next_boss_index < WAVE_SPAWN_INTERVALS.size() else LOOP_SPAWN_INTERVAL
+	spawn_timer.wait_time = maxf(min_spawn_wait, target_wait)
 
 
 func _on_start_pressed() -> void:
@@ -140,34 +176,123 @@ func _on_start_pressed() -> void:
 	TouchControls.set_mode(TouchControls.Mode.SPACE)
 	spawn_timer.start()
 	pickup_spawn_timer.start()
-	_play_music(EARLY_MUSIC)
+	_play_music(_get_space_wave_music())
+
+
+func _get_space_wave_music() -> AudioStream:
+	var bosses_per_loop := BOSS_SCORE_GAPS.size()
+	var sector := next_boss_index % bosses_per_loop
+	var loop_count := next_boss_index / bosses_per_loop
+	# Sektör 5 (Apex Overlord alanı): Battle Theme A
+	if sector == bosses_per_loop - 1:
+		return load(FINAL_BOSS_MUSIC_PATH) as AudioStream
+	# Loop 2+ normal uzay dalgaları: Boss Battle Theme
+	if loop_count >= 1:
+		return load(LOOP_MUSIC_PATH) as AudioStream
+	return LATE_MUSIC if next_boss_index >= 2 else EARLY_MUSIC
 
 
 func _play_music(track: AudioStream) -> void:
+	if _music_muted:
+		music_player.stream = track
+		music_player.stop()
+		return
 	if music_player.stream == track and music_player.playing:
 		return
 	music_player.stream = track
+	music_player.stream_paused = false
 	music_player.play()
+
+
+func is_music_muted() -> bool:
+	return _music_muted
+
+
+func set_music_muted(muted: bool) -> void:
+	_music_muted = muted
+	_save_audio_settings()
+	if _music_muted:
+		music_player.stop()
+	elif music_player.stream != null and not boss_intro_overlay.visible:
+		music_player.stream_paused = false
+		music_player.play()
+
+
+func toggle_music_muted() -> bool:
+	set_music_muted(not _music_muted)
+	return _music_muted
+
+
+func play_enemy_shoot_sfx(pitch_min: float = 0.88, pitch_max: float = 1.12) -> void:
+	if not is_instance_valid(enemy_shoot_sfx) or game_over_panel.visible:
+		return
+	var now_ms := Time.get_ticks_msec()
+	if now_ms - _last_enemy_shoot_ms < 75:
+		return
+	_last_enemy_shoot_ms = now_ms
+	enemy_shoot_sfx.pitch_scale = randf_range(pitch_min, pitch_max)
+	enemy_shoot_sfx.play()
+
+
+func _transition_space_sector(sector_idx: int) -> void:
+	var target_sector := sector_idx % SPACE_BG_PATHS.size()
+	if target_sector == _current_bg_sector:
+		return
+	var next_tex := load(SPACE_BG_PATHS[target_sector]) as Texture2D
+	if next_tex == null:
+		return
+	_current_bg_sector = target_sector
+	if _bg_fade_tween:
+		_bg_fade_tween.kill()
+	space_backdrop_fade.texture = next_tex
+	space_backdrop_fade.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	_bg_fade_tween = create_tween()
+	_bg_fade_tween.tween_property(space_backdrop_fade, "modulate:a", 1.0, 1.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_bg_fade_tween.tween_callback(func() -> void:
+		if is_instance_valid(space_backdrop) and is_instance_valid(space_backdrop_fade):
+			space_backdrop.texture = next_tex
+			space_backdrop_fade.modulate = Color(1.0, 1.0, 1.0, 0.0)
+			space_backdrop_fade.texture = null
+	)
 
 
 func _on_spawn_timer_timeout() -> void:
 	if enemy_scene == null or game_over_panel.visible or not is_instance_valid(player):
 		return
 
-	# Skor arttıkça Tank düşman çıkma ihtimali %15'ten %35'e kadar yükselir.
-	var tank_chance := clampf(0.15 + (score - 15) * 0.002, 0.15, 0.35)
-	var use_tank := score >= 15 and tank_enemy_scene != null and randf() < tank_chance
-	var chosen_scene := tank_enemy_scene if use_tank else enemy_scene
+	var loop_count := next_boss_index / BOSS_SCORE_GAPS.size()
+	# Yalnızca yendiğimiz ilk 4 boss mini-düşman havuzuna girer; Boss 5 (Apex Overlord) asla girmez.
+	var unlocked_minis := mini(next_boss_index, 4)
+	var mini_chance: float = MINI_BOSS_CHANCES[unlocked_minis]
+	var tank_chance: float = TANK_SPAWN_CHANCE if (score >= 10 or next_boss_index > 0) and tank_enemy_scene != null else 0.0
+	var roll := randf()
 
-	var enemy := chosen_scene.instantiate()
-	enemy.global_position = _get_random_edge_position()
-	enemy.target = player
-	# Skor arttıkça düşmanlar hem biraz hızlanır hem de daha sık doğar.
-	enemy.speed += minf(score * 2.5, 130.0)
-	enemy.defeated.connect(_on_enemy_defeated)
-	add_child(enemy)
+	if unlocked_minis > 0 and roll < mini_chance:
+		var mini := MINI_BOSS_SCENE.instantiate() as MiniBossEnemy
+		var mini_kind := randi() % unlocked_minis
+		mini.setup(mini_kind, player, loop_count)
+		mini.speed += minf(next_boss_index * 8.0, 45.0)
+		mini.global_position = _get_random_edge_position()
+		mini.defeated.connect(_on_enemy_defeated)
+		mini.minion_spawned.connect(_on_boss_minion_spawned)
+		add_child(mini)
+	elif roll < mini_chance + tank_chance:
+		var tank := tank_enemy_scene.instantiate()
+		tank.global_position = _get_random_edge_position()
+		tank.target = player
+		tank.max_hp += loop_count
+		tank.speed += minf(next_boss_index * 12.0, 70.0)
+		tank.defeated.connect(_on_enemy_defeated)
+		add_child(tank)
+	else:
+		var drone := enemy_scene.instantiate()
+		drone.global_position = _get_random_edge_position()
+		drone.target = player
+		drone.speed += minf(next_boss_index * 14.0 + score * 0.08, 110.0)
+		drone.defeated.connect(_on_enemy_defeated)
+		add_child(drone)
 
-	spawn_timer.wait_time = maxf(min_spawn_wait, _initial_spawn_wait - score * 0.005)
+	_update_spawn_interval()
 
 
 func _get_random_edge_position() -> Vector2:
@@ -226,8 +351,10 @@ func _check_boss_threshold() -> bool:
 	_boss_incoming = true
 	spawn_timer.stop()
 	warning_label.show()
-	boss_alarm.play()
-	get_tree().create_timer(boss_alarm.stream.get_length(), false).timeout.connect(_spawn_boss)
+	var is_final_boss := (next_boss_index % BOSS_SCORE_GAPS.size()) == (BOSS_SCORE_GAPS.size() - 1)
+	var alarm_player := final_boss_alarm if is_final_boss else boss_alarm
+	alarm_player.play()
+	get_tree().create_timer(alarm_player.stream.get_length(), false).timeout.connect(_spawn_boss)
 	return true
 
 
@@ -242,6 +369,7 @@ func _spawn_boss() -> void:
 		var intro_stream := load(BOSS_INTRO_PATHS[next_boss_index]) as VideoStream
 		if intro_stream != null:
 			boss_alarm.stop()
+			final_boss_alarm.stop()
 			music_player.stream_paused = true
 			get_tree().paused = true
 			boss_intro_overlay.intro_finished.connect(_on_boss_intro_finished, CONNECT_ONE_SHOT)
@@ -255,9 +383,14 @@ func _on_boss_intro_finished() -> void:
 	await get_tree().process_frame
 	if not is_inside_tree():
 		return
+	if TouchControls.is_orientation_blocked():
+		await TouchControls.orientation_block_changed
+		if not is_inside_tree():
+			return
 	Input.action_release("dash")
 	get_tree().paused = false
-	music_player.stream_paused = false
+	if not _music_muted:
+		music_player.stream_paused = false
 	if game_over_panel.visible or not is_instance_valid(player):
 		return
 	_spawn_boss_now()
@@ -265,7 +398,7 @@ func _on_boss_intro_finished() -> void:
 
 func _spawn_boss_now() -> void:
 	var boss := boss_scene.instantiate() as Boss
-	var loop_count := next_boss_index / BOSS_THRESHOLDS.size()
+	var loop_count := next_boss_index / BOSS_SCORE_GAPS.size()
 	boss.setup(next_boss_index, player, 1.0 + loop_count * 0.5)
 	boss.global_position = _get_random_edge_position()
 	boss.hp_changed.connect(_on_boss_hp_changed)
@@ -274,7 +407,11 @@ func _spawn_boss_now() -> void:
 	add_child(boss)
 
 	active_boss = boss
-	_play_music(BOSS_MUSIC)
+	var is_final_boss := (next_boss_index % BOSS_SCORE_GAPS.size()) == (BOSS_SCORE_GAPS.size() - 1)
+	if is_final_boss:
+		_play_music(load(FINAL_BOSS_MUSIC_PATH) as AudioStream)
+	else:
+		_play_music(BOSS_MUSIC)
 	boss_bar_container.visible = true
 	if loop_count > 0:
 		boss_name_label.text = "%s  [LOOP %d]" % [boss.get_boss_name(), loop_count + 1]
@@ -361,12 +498,9 @@ func _finish_boss_defeat(death_position: Vector2, points: int, wreck: Node2D, de
 	_award_defeat_points(points)
 
 	next_boss_index += 1
-	_play_music(LATE_MUSIC if next_boss_index >= 2 else EARLY_MUSIC)
-	var thresholds := _get_boss_thresholds()
-	if next_boss_index < thresholds.size():
-		next_boss_score = thresholds[next_boss_index]
-	else:
-		next_boss_score += 350
+	_play_music(_get_space_wave_music())
+	next_boss_score = score + _get_boss_score_gap(next_boss_index)
+	_update_spawn_interval()
 
 	if is_instance_valid(wreck):
 		_pending_wreck = null
@@ -378,9 +512,7 @@ func _finish_boss_defeat(death_position: Vector2, points: int, wreck: Node2D, de
 			return
 	if not game_over_panel.visible:
 		boss_bar_container.hide()
-		if is_instance_valid(player):
-			player.set_ship_tier(next_boss_index)
-		await get_tree().create_timer(0.5, false).timeout
+		await get_tree().create_timer(0.35, false).timeout
 		if not is_inside_tree():
 			return
 	_boss_defeat_pending = false
@@ -388,7 +520,7 @@ func _finish_boss_defeat(death_position: Vector2, points: int, wreck: Node2D, de
 		return
 
 	# Son boss yenildiyse yeni Loop'a geçiş tebrik ve onay ekranını göster
-	var bosses_per_loop := BOSS_THRESHOLDS.size()
+	var bosses_per_loop := BOSS_SCORE_GAPS.size()
 	if next_boss_index > 0 and next_boss_index % bosses_per_loop == 0:
 		var completed_loop := next_boss_index / bosses_per_loop
 		await _show_loop_complete_modal(defeated_boss_name, completed_loop)
@@ -433,8 +565,28 @@ func _clear_space_hazards() -> void:
 			child.queue_free()
 
 
+func _fade_screen(target_alpha: float, duration: float) -> void:
+	if not is_instance_valid(transition_fade):
+		return
+	var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_STOP)
+	tw.tween_property(transition_fade, "color:a", target_alpha, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	await tw.finished
+
+
+func is_boarding_transition_active() -> bool:
+	return _boarding_transition_active or (
+		is_instance_valid(active_boarding) and active_boarding.is_finishing()
+	)
+
+
 func _run_boarding_phase(defeated_boss_name: String, defeated_boss_index: int) -> bool:
+	_boarding_transition_active = true
+	await _fade_screen(1.0, 0.28)
+	if not is_inside_tree():
+		return false
+
 	_set_space_mode_active(false)
+	_clear_space_hazards()
 
 	var level_scene := load(BOARDING_LEVEL_PATHS[defeated_boss_index % BOARDING_LEVEL_PATHS.size()]) as PackedScene
 	var arena := level_scene.instantiate() as BoardingArena
@@ -444,8 +596,23 @@ func _run_boarding_phase(defeated_boss_name: String, defeated_boss_index: int) -
 	add_child(arena)
 	arena.camera.make_current()
 	TouchControls.set_mode(TouchControls.Mode.BOARDING)
+	var is_final_ship := (defeated_boss_index % BOSS_SCORE_GAPS.size()) == (BOSS_SCORE_GAPS.size() - 1)
+	if is_final_ship:
+		_play_music(load(FINAL_BOSS_MUSIC_PATH) as AudioStream)
+	else:
+		_play_music(load(BOARDING_MUSIC_PATH) as AudioStream)
+
+	await _fade_screen(0.0, 0.35)
+	if not is_inside_tree():
+		return false
+	_boarding_transition_active = false
 
 	var won: bool = await arena.boarding_finished
+	if not is_inside_tree():
+		return false
+
+	_boarding_transition_active = true
+	await _fade_screen(1.0, 0.42)
 	if not is_inside_tree():
 		return false
 
@@ -459,6 +626,9 @@ func _run_boarding_phase(defeated_boss_name: String, defeated_boss_index: int) -
 	else:
 		background_layer.visible = true
 		camera.make_current()
+
+	await _fade_screen(0.0, 0.55)
+	_boarding_transition_active = false
 	return won
 
 
@@ -475,8 +645,22 @@ func _set_space_mode_active(active: bool) -> void:
 
 
 func _on_upgrade_chosen(upgrade_id: String) -> void:
-	if is_instance_valid(player):
-		player.apply_upgrade(upgrade_id)
+	if not is_instance_valid(player):
+		return
+	player.apply_upgrade(upgrade_id)
+	_transition_space_sector(next_boss_index)
+	var target_tier := mini(next_boss_index, player.ship_tiers.size() - 1)
+	if target_tier > player.current_tier:
+		await get_tree().create_timer(0.16, false).timeout
+		if not is_inside_tree() or game_over_panel.visible or not is_instance_valid(player):
+			return
+		camera.shake(7.0)
+		await player.evolve_to_tier(target_tier)
+		if not is_inside_tree() or game_over_panel.visible:
+			return
+		await get_tree().create_timer(0.25, false).timeout
+		if not is_inside_tree() or game_over_panel.visible:
+			return
 	if not _check_boss_threshold():
 		spawn_timer.start()
 
@@ -485,6 +669,7 @@ func _on_player_died() -> void:
 	spawn_timer.stop()
 	pickup_spawn_timer.stop()
 	boss_alarm.stop()
+	final_boss_alarm.stop()
 	warning_label.hide()
 	boss_bar_container.hide()
 	if is_instance_valid(player):
@@ -560,6 +745,19 @@ func _save_best_score() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("progress", "best_score", best_score)
 	cfg.save(SAVE_PATH)
+
+
+func _load_audio_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) == OK:
+		_music_muted = bool(cfg.get_value("audio", "music_muted", false))
+
+
+func _save_audio_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS_PATH)
+	cfg.set_value("audio", "music_muted", _music_muted)
+	cfg.save(SETTINGS_PATH)
 
 
 func _on_player_damaged() -> void:

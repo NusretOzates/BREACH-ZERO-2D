@@ -7,6 +7,10 @@ signal boarding_cleared
 signal boarding_failed
 signal boarding_finished(won: bool)
 
+const DECK_WIDTH := 1152.0
+const FLOOR_Y := 584.0
+const TOUCH_JUMP_MARGIN := 160.0
+
 @export var deck_title_key: String = "deck_title"
 @export var deck_subtitle_key: String = "deck_01_sub"
 @export var boss_name: String = ""
@@ -26,6 +30,10 @@ var _enemies_remaining: int = 0
 var _finished: bool = false
 var _banner_key: String = ""
 var _parallax_offset: Vector2 = Vector2.ZERO
+var _desktop_camera_position: Vector2
+var _desktop_hud_font_sizes: Array[int] = []
+var _touch_camera_floor_position: float
+var _touch_camera_enabled: bool = false
 
 @onready var camera: Camera2D = $Camera2D
 @onready var deck_background: Sprite2D = $Backdrop/DeckBackground
@@ -46,6 +54,11 @@ func _ready() -> void:
 		TouchControls.set_mode(TouchControls.Mode.BOARDING)
 	Locale.language_changed.connect(_on_language_changed)
 	TouchControls.touch_state_changed.connect(_on_touch_state_changed)
+	get_viewport().size_changed.connect(_update_touch_framing)
+	_desktop_camera_position = camera.position
+	for label: Label in [deck_label, hp_label, hostiles_label]:
+		_desktop_hud_font_sizes.append(label.get_theme_font_size("font_size"))
+	_update_touch_framing()
 	status_banner.visible = false
 	_collect_enemy_spawns()
 	_spawn_player()
@@ -62,6 +75,8 @@ func _exit_tree() -> void:
 
 func _process(delta: float) -> void:
 	if is_instance_valid(player):
+		if _touch_camera_enabled:
+			_update_touch_camera(delta)
 		var target_offset := Vector2(
 			clampf((player.global_position.x - 576.0) / 576.0, -1.0, 1.0),
 			clampf((player.global_position.y - 420.0) / 324.0, -1.0, 1.0)
@@ -113,10 +128,25 @@ func _spawn_player() -> void:
 	_hp_max = player.max_hp
 
 
+func _get_ship_theme_index() -> int:
+	match deck_subtitle_key:
+		"deck_01_sub":
+			return 0
+		"deck_02_sub":
+			return 1
+		"deck_03_sub":
+			return 2
+		"deck_04_sub":
+			return 3
+		_:
+			return 4
+
+
 func _spawn_enemies() -> void:
 	if enemy_scene == null or enemy_spawns.is_empty():
 		return
 	var total := enemy_count if enemy_count > 0 else enemy_spawns.size()
+	var theme_idx := _get_ship_theme_index()
 	_enemies_remaining = 0
 	for i in range(total):
 		var spawn_marker := enemy_spawns[i % enemy_spawns.size()]
@@ -126,6 +156,7 @@ func _spawn_enemies() -> void:
 		var spread_x := float((i / enemy_spawns.size()) * 46)
 		enemy.global_position = spawn_marker.global_position + Vector2(-spread_x, 0.0)
 		enemy.max_hp += enemy_hp_bonus
+		enemy.ship_theme_index = theme_idx
 		enemy.target = player
 		enemy.damaged.connect(_on_enemy_damaged)
 		enemy.defeated.connect(_on_enemy_defeated)
@@ -192,7 +223,37 @@ func _on_language_changed(_lang: String) -> void:
 
 
 func _on_touch_state_changed(_active: bool) -> void:
+	_update_touch_framing()
 	_apply_localization()
+
+
+func _update_touch_framing() -> void:
+	var touch := TouchControls.is_touch_active()
+	controls_hint.visible = not touch
+	var viewport_size := get_viewport_rect().size
+	_touch_camera_enabled = touch and viewport_size.x >= viewport_size.y
+	if _touch_camera_enabled:
+		var scale_factor := minf(1.0, viewport_size.x / DECK_WIDTH)
+		var floor_screen_y := viewport_size.y - TouchControls.BOARDING_CONTROL_HEIGHT - 20.0
+		camera.zoom = Vector2.ONE * scale_factor
+		_touch_camera_floor_position = FLOOR_Y - (floor_screen_y - viewport_size.y * 0.5) / scale_factor
+		camera.position.y = _touch_camera_floor_position
+		if is_instance_valid(player):
+			_update_touch_camera(0.0)
+	else:
+		camera.zoom = Vector2.ONE
+		camera.position = _desktop_camera_position
+	var hud_labels: Array[Label] = [deck_label, hp_label, hostiles_label]
+	for i in hud_labels.size():
+		hud_labels[i].add_theme_font_size_override("font_size", 26 if touch else _desktop_hud_font_sizes[i])
+	camera.force_update_scroll()
+
+
+func _update_touch_camera(delta: float) -> void:
+	var half_height := get_viewport_rect().size.y * 0.5
+	var hero_limit := player.global_position.y + (half_height - TOUCH_JUMP_MARGIN) / camera.zoom.y
+	var return_y := move_toward(camera.global_position.y, _touch_camera_floor_position, delta * 480.0)
+	camera.global_position.y = minf(hero_limit, return_y)
 
 
 func _apply_localization() -> void:
@@ -203,6 +264,6 @@ func _apply_localization() -> void:
 		deck_label.text = "%s // %s" % [Locale.t(deck_title_key), sub]
 	hp_label.text = Locale.t("hp_fraction") % [_hp_current, _hp_max]
 	hostiles_label.text = Locale.t("hostiles_left") % _enemies_remaining
-	controls_hint.text = Locale.t("boarding_controls_touch" if TouchControls.is_touch_active() else "boarding_controls")
+	controls_hint.text = Locale.t("boarding_controls")
 	if status_banner.visible and _banner_key != "":
 		status_banner.text = Locale.t(_banner_key)

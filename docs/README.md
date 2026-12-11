@@ -1,6 +1,6 @@
 # First Shooter Game
 
-Fareyle nişan alınan, klavyeyle hareket edilen 2D uzay shooter. Düşmanları temizledikçe gemi güçlenir. Belirli skor eşiklerinde boss gelir ve zaferde üç karttan bir kalıcı yükseltme seçersin.
+2D uzay çatışması ve yandan görünümlü gemi baskını oyunu. Belirli skor eşiklerinde boss gelir. Boss gemisinin güvertesini temizlediğinde en fazla üç kart arasından bir kalıcı yükseltme seçersin.
 
 ## Projeyi çalıştırma
 
@@ -8,32 +8,37 @@ Fareyle nişan alınan, klavyeyle hareket edilen 2D uzay shooter. Düşmanları 
 2. İlk açılışta Godot'un ses dosyalarını içe aktarmasını bekle. **F5** ile [ana sahneyi](../scenes/main.tscn) çalıştır.
 3. **Press to Start** düğmesine tıkla veya düğme odaktayken **Enter**'a bas. Açılış ekranında oyun bekler. **Play Again** yeni koşuyu doğrudan başlatır.
 
-| Kontrol | Tuş |
-|---|---|
-| Hareket | WASD veya ok tuşları |
-| Nişan | Fare |
-| Ateş | Sol fare tuşu, basılı tutulabilir |
-| Dash | Space. Hareket girdisi yoksa geminin baktığı yöne gider. |
-| Duraklat / devam et | Esc |
-| Pencere / tam ekran | Oyun içinde F11 |
+| Kontrol | Uzay | Gemi baskını |
+|---|---|---|
+| Hareket | WASD veya ok tuşları | A/D veya sol/sağ ok |
+| Saldırı | Fareyle nişan al, sol tuşu basılı tutarak ateş et | Sol fare tuşu veya J ile kılıç saldırısı |
+| Atılma / kaçınma | Boşluk. Hareket girdisi yoksa gemi baktığı yöne atılır. | Ctrl |
+| Zıplama | | Boşluk, W veya yukarı ok |
+| Platformdan inme | | Aşağı yönü basılı tutarak zıpla |
+
+**Esc** oyunu duraklatır veya sürdürür. **F11** pencere ve tam ekran arasında geçiş yapar. Dokunmatik ekranda sol joystick hareketi sağlar. Uzayda gemi varsayılan olarak en yakın düşmana nişan alıp ateş eder. Sağ joystick ile nişanı elle yönlendirebilirsin. Gemi baskınında sağdaki düğmeler kılıç, zıplama ve kaçınma içindir.
+
+Telefonda oyunu yatay tut. Ekranı dikey çevirdiğinde yıldızlı yönlendirme ekranı açılır ve oyun durur. Yatay konuma dönünce oyun önceki duraklatma durumuna geri gelir. Gemi baskınında hareket ve saldırı düğmeleri alt şeritte yer alır. Joystick'i şeridin sol yarısında dokunduğun yerden kullanabilirsin. Platformdan inmek için joystick'i aşağı çekerken zıpla. Yüksek sıçrayışlarda kamera karakteri yukarı doğru takip eder. Masaüstünde dokunmatik düzeni **F9** ile açıp kapatabilirsin.
 
 Oyun çalışırken Python veya ek bir eklenti gerekmiyor. Godot kaynak dosyalarından kendi `.godot/` önbelleğini oluşturur. Projeyi taşırken `.tscn`, `.gd`, varlıklar ve döngü ayarlarını tutan `.import` dosyalarını birlikte taşı.
 
 ## İlerleme ve boss'lar
 
-Gemi **25 puanda bir** kademe atlar ve altıncı kademede kalır. Kademeler tekli atış, ikiz paralel atış ve üç, dört veya beş mermilik yelpazeler kullanır. Hareket hızı, atış bekleme süresi ve dash bekleme süresi de kademeye göre değişebilir. Hepsi `player.gd` içindeki `SHIP_TIERS` tablosunda.
+Gemi ilk beş başarılı baskının ardından, ödül kartını seçtiğinde bir kademe yükselir ve altıncı kademede kalır. Kademeler tekli atış, ikiz paralel atış ve üç, dört veya beş mermilik yelpazeler kullanır. Hareket hızı, atış bekleme süresi ve atılma bekleme süresi de kademeye göre değişir. Değerler `player.gd` içindeki `SHIP_TIERS` tablosunda.
 
-| İlk karşılaşma skoru | Boss | İlk döngü HP | Davranış |
-|---:|---|---:|---|
-| 100 | The Sentinel | 180 | Yaklaşırken üçlü yelpaze atışı |
-| 250 | Crimson Charger | 280 | Kırmızı nişan çizgisi, dash ve ardından kısa sersemleme |
-| 450 | Hive Carrier | 360 | Dron çağırma ve halka şeklinde atış |
-| 700 | Prism Core | 420 | Dönen çift spiral |
-| 1000 | Apex Overlord | 560 | İlk fazda yelpaze ve dash, %50 canın altında spiral ve dronlar |
+| Boss | Yayın sürümünde gereken ek puan | Hızlı hata ayıklamada gereken ek puan | İlk döngü HP | Boss ödülü | Davranış |
+|---|---:|---:|---:|---:|---|
+| The Sentinel | 85 | 20 | 70 | 25 | Yaklaşırken üçlü yelpaze atışı |
+| Crimson Charger | 145 | 35 | 140 | 40 | Kırmızı nişan çizgisi, atılma ve ardından kısa sersemleme |
+| Hive Carrier | 200 | 50 | 220 | 55 | Dron çağırma ve halka şeklinde atış |
+| Prism Core | 290 | 65 | 300 | 70 | Dönen çift spiral |
+| Apex Overlord | 380 | 80 | 440 | 85 | İlk fazda yelpaze ve atılma, %50 canın altında spiral ve dronlar |
 
-Sonraki karşılaşma eşikleri **1350, 1700, 2050…** diye 350 puan arayla ilerler. Beşli sıra tekrar eder. Her tamamlanan beşli, sonraki döngünün boss canına taban değerin %50'sini ekler.
+İlk eşik sıfırdan hesaplanır. Sonraki eşikler, baskın tamamlanıp boss ödülü skora eklendikten sonra o anki skora tabloda belirtilen puan eklenerek belirlenir. İlk beşliden sonra boss sırası tekrar eder ve her karşılaşma için **430 ek puan** gerekir. Tamamlanan her döngü, sonraki döngüde boss canına taban değerin %50'sini ekler.
 
-Skor eşiğine gelince normal düşman doğuşu durur ve beş saniyelik alarm boyunca uyarı gösterilir. Sonra boss ve üstteki can barı görünür. Boss ölünce gövdesinin kopyası üzerinde üç küçük patlama ve bir final patlaması oynar. Efekt **1,5 saniyede** biter. Can barı kapanır ve **0,5 saniye** sonra oyun durup ödül kartlarını açar. Kart seçilince oyun devam eder.
+Ana sahnedeki `debug_fast_bosses` ayarı açık olduğunda editörde ve hata ayıklama derlemelerinde hızlı eşikler kullanılır. İlk beşliden sonraki karşılaşmalar bu modda **85 ek puan** ister. Yayın derlemelerinde standart eşikler geçerlidir.
+
+Skor eşiğine gelince normal düşman doğuşu durur ve alarm boyunca uyarı gösterilir. Her boss ilk gelişinde bir tanıtım videosu oynatır. Boss yenilince gemisinin güvertesinde ayrı bir can göstergesiyle yandan görünümlü baskın başlar. Tüm güverte düşmanlarını yenince uzaya dönersin, boss puanı eklenir, enkaz patlar ve ödül kartları açılır. Baskında ölürsen koşu biter. Her beşinci başarılı baskından sonra kart seçiminden önce döngü tamamlama ekranı açılır.
 
 | Kart | Etki |
 |---|---|
@@ -41,7 +46,7 @@ Skor eşiğine gelince normal düşman doğuşu durur ve beş saniyelik alarm bo
 | Ricochet | Normal mermi bir ek düşmana sekebilir. |
 | Dash Nova | Dash başladığında yakındaki düşmanlara hasar veren şok dalgası. |
 | Rocket Core | Her seçişte salvo başına roket ihtimali 20 yüzde puan artar, üst sınır %80. |
-| Overclock | Her seçişte atış hızı %20, mermi hızı %15 artar. |
+| Overclock | Beş kez seçilebilir. Her seçişte atış hızı %20, mermi hızı %15 artar. Mermi hızı çarpanı 2 ile sınırlıdır. |
 | Nano Repair | Hemen +2 HP ve yükseltme etkinken her 20 öldürmede +1 HP. |
 
 Haritadaki sağlık, Rapid Fire ve geçici roket kutuları kartlardan ayrı çalışır. Rocket Core ya da geçici kutu bir salvoluk roketi tetiklediğinde o salvodaki tüm mermiler roket olur.
@@ -59,11 +64,23 @@ Haritadaki sağlık, Rapid Fire ve geçici roket kutuları kartlardan ayrı çal
 
 `.tscn` dosyaları Godot'taki node ağacını, görselleri ve bağlı varlıkları saklar. `.gd` dosyaları bu node'ların davranışını yönetir. Örneğin boss hasar alınca `hp_changed` sinyali gönderir ve ana sahne HUD'daki can barını günceller.
 
-## Tasarım kararları ve kontrol
+## Oynanış kontrolleri ve regresyon testi
 
-- Boss canlarını artırdık çünkü ilk denemede dört namlulu gemi Sentinel'i ilk saldırısından önce eritebiliyordu. Boss canı `BOSS_BASE_HP`, geliş zamanları `BOSS_THRESHOLDS` üzerinden ayarlanır.
 - Tekli atış ve yelpaze aynı çıkış noktasından ateş eder. Yelpazede yön değişir. İkiz atışta yön aynı kalır ve çıkışlar merkezin iki yanına 7'şer birim kayar.
-- Yeni oynanış değişikliğinde önce **Press to Start → ilk dalga → boss alarmı → boss zaferi → kart seçimi → Game Over → Play Again** akışını kontrol et. Müzik değişikliği yaptıysan ikinci boss zaferini ve sonraki boss'a geçişi de dene.
-- Önceki geliştirmede Godot'u headless çalıştırarak kademe ve atış desenlerini, cooldown hesaplarını, boss uyarısı ve zafer animasyonunun zamanlamasını, ödül ekranını ve müzik geçişlerini kontrol ettik. Geçici kontrol scriptleri proje dosyalarına eklenmedi.
+- Yeni oynanış değişikliğinde **Press to Start → ilk dalga → boss alarmı → boss zaferi → gemi baskını → kart seçimi → Game Over → Play Again** akışını kontrol et.
+
+Godot varlıklarını içe aktardıktan sonra proje kökünden aşağıdaki PowerShell komutlarını çalıştır. `godot` yerine gerekirse Godot konsol çalıştırıcısının yolunu kullan. Test ayarları geçici bir dizine yazar, ardından komut `APPDATA` değerini geri yükler.
+
+Regresyon testi dikey ekrana geçerken oyun durumunun ve dokunmatik girdinin yönetimini, beş güvertedeki dokunmatik kamera konumunu ve Apex güvertesindeki düşman malzemelerini de kontrol eder.
+
+```powershell
+$gameTestAppData = $env:APPDATA
+$env:APPDATA = Join-Path ([System.IO.Path]::GetTempPath()) ("first-shooter-test-" + [guid]::NewGuid())
+try {
+    godot --headless --path . res://tests/regressions.tscn
+} finally {
+    $env:APPDATA = $gameTestAppData
+}
+```
 
 Parça adları, lisanslar ve ses efektlerinin yapımı [Varlık kaynakları](ASSET-SOURCES.md) dosyasında.

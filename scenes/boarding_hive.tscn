@@ -54,9 +54,9 @@ shader_parameter/normal_depth = 1.4
 shader_parameter/flip_normal_y = true
 shader_parameter/foreground_only = true
 shader_parameter/fg_depth_min = 0.78
-shader_parameter/fg_side_margin = 0.135
-shader_parameter/fg_floor_y_min = 0.915
-shader_parameter/fg_ceiling_y_max = 0.11
+shader_parameter/fg_side_margin = 0.05
+shader_parameter/fg_floor_y_min = 0.922
+shader_parameter/fg_ceiling_y_max = 0.1
 
 [sub_resource type="Gradient" id="Gradient_light"]
 offsets = PackedFloat32Array(0, 0.45, 1)
@@ -96,31 +96,39 @@ scale = Vector2(0.3, 0.3)
 texture = SubResource("CanvasTexture_deck")
 
 [node name="CanvasModulate" type="CanvasModulate" parent="."]
-color = Color(0.62, 0.56, 0.72, 1)
+color = Color(0.78, 0.75, 0.86, 1)
 
 [node name="BioCoreLight" type="PointLight2D" parent="."]
-position = Vector2(576, 120)
-color = Color(0.75, 0.35, 1, 1)
-energy = 1.05
+position = Vector2(576, 180)
+color = Color(0.82, 0.48, 1, 1)
+energy = 1.15
 texture = SubResource("GradientTexture2D_light")
-texture_scale = 3.4
+texture_scale = 3.8
 height = 95.0
 
 [node name="PodLightLeft" type="PointLight2D" parent="."]
-position = Vector2(210, 260)
-color = Color(0.82, 0.42, 1, 1)
-energy = 0.85
+position = Vector2(220, 360)
+color = Color(0.86, 0.56, 1, 1)
+energy = 1.0
 texture = SubResource("GradientTexture2D_light")
-texture_scale = 2.8
-height = 85.0
+texture_scale = 3.4
+height = 90.0
 
 [node name="PodLightRight" type="PointLight2D" parent="."]
-position = Vector2(942, 260)
-color = Color(0.82, 0.42, 1, 1)
-energy = 0.85
+position = Vector2(932, 360)
+color = Color(0.86, 0.56, 1, 1)
+energy = 1.0
 texture = SubResource("GradientTexture2D_light")
-texture_scale = 2.8
-height = 85.0
+texture_scale = 3.4
+height = 90.0
+
+[node name="WalkwayFillCenter" type="PointLight2D" parent="."]
+position = Vector2(576, 495)
+color = Color(0.88, 0.98, 0.94, 1)
+energy = 0.8
+texture = SubResource("GradientTexture2D_light")
+texture_scale = 3.8
+height = 95.0
 
 [node name="Environment" type="Node2D" parent="."]
 

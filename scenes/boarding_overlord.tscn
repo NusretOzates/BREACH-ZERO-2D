@@ -52,9 +52,9 @@ shader_parameter/normal_depth = 1.4
 shader_parameter/flip_normal_y = true
 shader_parameter/foreground_only = true
 shader_parameter/fg_depth_min = 0.61
-shader_parameter/fg_side_margin = 0.095
-shader_parameter/fg_floor_y_min = 0.92
-shader_parameter/fg_ceiling_y_max = 0.11
+shader_parameter/fg_side_margin = 0.05
+shader_parameter/fg_floor_y_min = 0.922
+shader_parameter/fg_ceiling_y_max = 0.1
 
 [sub_resource type="Gradient" id="Gradient_light"]
 offsets = PackedFloat32Array(0, 0.45, 1)
@@ -94,39 +94,55 @@ scale = Vector2(0.3, 0.3)
 texture = SubResource("CanvasTexture_deck")
 
 [node name="CanvasModulate" type="CanvasModulate" parent="."]
-color = Color(0.58, 0.54, 0.58, 1)
+color = Color(0.76, 0.72, 0.75, 1)
 
 [node name="ThroneLight" type="PointLight2D" parent="."]
-position = Vector2(576, 360)
-color = Color(1, 0.24, 0.16, 1)
-energy = 1.15
+position = Vector2(576, 400)
+color = Color(1, 0.34, 0.24, 1)
+energy = 1.3
 texture = SubResource("GradientTexture2D_light")
-texture_scale = 3.2
-height = 95.0
+texture_scale = 3.8
+height = 100.0
 
 [node name="PillarLightLeft" type="PointLight2D" parent="."]
-position = Vector2(150, 320)
-color = Color(1, 0.3, 0.12, 1)
-energy = 0.9
+position = Vector2(165, 360)
+color = Color(1, 0.42, 0.24, 1)
+energy = 1.0
 texture = SubResource("GradientTexture2D_light")
-texture_scale = 2.6
+texture_scale = 3.0
 height = 85.0
 
 [node name="PillarLightRight" type="PointLight2D" parent="."]
-position = Vector2(1002, 320)
-color = Color(1, 0.3, 0.12, 1)
-energy = 0.9
+position = Vector2(987, 360)
+color = Color(1, 0.42, 0.24, 1)
+energy = 1.0
 texture = SubResource("GradientTexture2D_light")
-texture_scale = 2.6
+texture_scale = 3.0
 height = 85.0
 
 [node name="CanopyLight" type="PointLight2D" parent="."]
-position = Vector2(576, 175)
-color = Color(0.45, 0.62, 0.95, 1)
-energy = 0.65
+position = Vector2(576, 195)
+color = Color(0.62, 0.75, 1, 1)
+energy = 0.8
 texture = SubResource("GradientTexture2D_light")
-texture_scale = 3.0
+texture_scale = 3.4
 height = 110.0
+
+[node name="WalkwayFillLeft" type="PointLight2D" parent="."]
+position = Vector2(290, 500)
+color = Color(1, 0.88, 0.84, 1)
+energy = 0.68
+texture = SubResource("GradientTexture2D_light")
+texture_scale = 3.2
+height = 90.0
+
+[node name="WalkwayFillRight" type="PointLight2D" parent="."]
+position = Vector2(862, 500)
+color = Color(1, 0.88, 0.84, 1)
+energy = 0.68
+texture = SubResource("GradientTexture2D_light")
+texture_scale = 3.2
+height = 90.0
 
 [node name="Environment" type="Node2D" parent="."]
 

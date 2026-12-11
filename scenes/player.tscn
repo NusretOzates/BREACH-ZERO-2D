@@ -4,6 +4,7 @@
 [ext_resource type="PackedScene" path="res://scenes/bullet.tscn" id="2_bullet"]
 [ext_resource type="AudioStream" uid="uid://doj88g4iakmaa" path="res://assets/sfx/shoot.wav" id="3_qhqgy"]
 [ext_resource type="AudioStream" uid="uid://cib6iradxjhyn" path="res://assets/sfx/pickup.wav" id="4_pickup_sfx"]
+[ext_resource type="AudioStream" path="res://assets/sfx/ship_upgrade.wav" id="14_upgrade_sfx"]
 [ext_resource type="PackedScene" path="res://scenes/rocket.tscn" id="5_rocket"]
 [ext_resource type="PackedScene" uid="uid://bipswfstkt4pt" path="res://scenes/explosion.tscn" id="6_explosion"]
 [ext_resource type="AudioStream" uid="uid://b75jnmsajl8hx" path="res://assets/sfx/rocket_shot.wav" id="7_rocket_shot"]
@@ -155,3 +156,7 @@ max_polyphony = 4
 [node name="PickupSFX" type="AudioStreamPlayer" parent="." unique_id=1949471922]
 stream = ExtResource("4_pickup_sfx")
 volume_db = -4.0
+
+[node name="ShipUpgradeSFX" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("14_upgrade_sfx")
+volume_db = -3.0

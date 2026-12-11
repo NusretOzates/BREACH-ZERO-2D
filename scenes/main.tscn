@@ -7,18 +7,39 @@
 [ext_resource type="Script" uid="uid://dwvm4hj514jja" path="res://scenes/camera_2d.gd" id="5_tbgi4"]
 [ext_resource type="AudioStream" uid="uid://dqs11l508yupe" path="res://assets/sfx/explosion.wav" id="6_explosion_sfx"]
 [ext_resource type="AudioStream" uid="uid://bllpb3xfvwmf3" path="res://assets/sfx/hit.wav" id="7_hit_sfx"]
-[ext_resource type="Script" path="res://scripts/pause_menu.gd" id="9_pause_menu"]
+[ext_resource type="Script" uid="uid://b3csyjw67mxja" path="res://scripts/pause_menu.gd" id="9_pause_menu"]
 [ext_resource type="PackedScene" path="res://scenes/pickup.tscn" id="10_pickup"]
 [ext_resource type="PackedScene" path="res://scenes/tank_enemy.tscn" id="11_tank_enemy"]
 [ext_resource type="PackedScene" path="res://scenes/boss.tscn" id="12_boss"]
-[ext_resource type="Script" path="res://scripts/upgrade_panel.gd" id="13_upgrade_panel"]
-[ext_resource type="AudioStream" path="res://assets/sfx/boss_alarm.wav" id="14_boss_alarm"]
-[ext_resource type="Script" path="res://scripts/boss_intro_overlay.gd" id="15_boss_intro_overlay"]
-[ext_resource type="Texture2D" path="res://assets/sprites/space/space_bg.png" id="16_space_bg"]
+[ext_resource type="Script" uid="uid://dyvrs4w85rp" path="res://scripts/upgrade_panel.gd" id="13_upgrade_panel"]
+[ext_resource type="AudioStream" uid="uid://d285bspopoyes" path="res://assets/sfx/boss_alarm.wav" id="14_boss_alarm"]
+[ext_resource type="Script" uid="uid://bf12gcn3jsihg" path="res://scripts/boss_intro_overlay.gd" id="15_boss_intro_overlay"]
+[ext_resource type="Texture2D" uid="uid://3q0eolc3r7um" path="res://assets/sprites/space/space_bg.png" id="16_space_bg"]
+[ext_resource type="AudioStream" uid="uid://b6eowikggha4g" path="res://assets/sfx/final_boss_alarm.wav" id="17_final_boss_alarm"]
+[ext_resource type="AudioStream" uid="uid://saecfobagmme" path="res://assets/sfx/enemy_shoot.wav" id="18_enemy_shoot"]
 
 [sub_resource type="SystemFont" id="SystemFont_hud"]
 font_names = PackedStringArray("Consolas", "Courier New", "monospace")
 font_weight = 700
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_boss_bg"]
+bg_color = Color(0.08, 0.04, 0.08, 0.85)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 0.3, 0.35, 0.7)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_boss_fill"]
+bg_color = Color(1, 0.25, 0.32, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_normal"]
 content_margin_left = 18.0
@@ -52,34 +73,15 @@ corner_radius_top_right = 6
 corner_radius_bottom_right = 6
 corner_radius_bottom_left = 6
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_boss_bg"]
-bg_color = Color(0.08, 0.04, 0.08, 0.85)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(1, 0.3, 0.35, 0.7)
-corner_radius_top_left = 4
-corner_radius_top_right = 4
-corner_radius_bottom_right = 4
-corner_radius_bottom_left = 4
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_boss_fill"]
-bg_color = Color(1, 0.25, 0.32, 1)
-corner_radius_top_left = 3
-corner_radius_top_right = 3
-corner_radius_bottom_right = 3
-corner_radius_bottom_left = 3
-
 [sub_resource type="Theme" id="Theme_upgrade_cards"]
 Button/colors/font_color = Color(0.82, 0.96, 1, 1)
 Button/colors/font_hover_color = Color(1, 1, 1, 1)
+Button/font_sizes/font_size = 22
 Button/fonts/font = SubResource("SystemFont_hud")
-Button/font_sizes/font_size = 15
-Button/styles/normal = SubResource("StyleBoxFlat_btn_normal")
-Button/styles/hover = SubResource("StyleBoxFlat_btn_hover")
-Button/styles/pressed = SubResource("StyleBoxFlat_btn_hover")
 Button/styles/focus = SubResource("StyleBoxFlat_btn_hover")
+Button/styles/hover = SubResource("StyleBoxFlat_btn_hover")
+Button/styles/normal = SubResource("StyleBoxFlat_btn_normal")
+Button/styles/pressed = SubResource("StyleBoxFlat_btn_hover")
 
 [sub_resource type="Environment" id="Environment_glow"]
 background_mode = 3
@@ -87,7 +89,6 @@ glow_enabled = true
 glow_intensity = 0.55
 glow_strength = 0.85
 glow_bloom = 0.14
-glow_blend_mode = 1
 glow_hdr_threshold = 0.85
 
 [node name="Main" type="Node2D" unique_id=87373412]
@@ -97,6 +98,7 @@ tank_enemy_scene = ExtResource("11_tank_enemy")
 boss_scene = ExtResource("12_boss")
 explosion_scene = ExtResource("3_jyhfs")
 pickup_scene = ExtResource("10_pickup")
+debug_fast_bosses = true
 
 [node name="BackgroundLayer" type="CanvasLayer" parent="." unique_id=167453426]
 layer = -1
@@ -109,7 +111,7 @@ grow_horizontal = 2
 grow_vertical = 2
 color = Color(0.02, 0.03, 0.06, 1)
 
-[node name="SpaceBackdrop" type="TextureRect" parent="BackgroundLayer"]
+[node name="SpaceBackdrop" type="TextureRect" parent="BackgroundLayer" unique_id=468614787]
 texture_filter = 6
 anchors_preset = 15
 anchor_right = 1.0
@@ -120,6 +122,17 @@ texture = ExtResource("16_space_bg")
 expand_mode = 1
 stretch_mode = 6
 
+[node name="SpaceBackdropFade" type="TextureRect" parent="BackgroundLayer" unique_id=284012691]
+modulate = Color(1, 1, 1, 0)
+texture_filter = 6
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+expand_mode = 1
+stretch_mode = 6
+
 [node name="Player" parent="." unique_id=745207215 instance=ExtResource("2_player")]
 position = Vector2(257, 382)
 speed = 500.0
@@ -127,7 +140,7 @@ speed = 500.0
 [node name="SpawnTimer" type="Timer" parent="." unique_id=1283779427]
 wait_time = 1.0139999999999998
 
-[node name="PickupSpawnTimer" type="Timer" parent="."]
+[node name="PickupSpawnTimer" type="Timer" parent="." unique_id=1980590373]
 wait_time = 5.0
 
 [node name="HUD" type="CanvasLayer" parent="." unique_id=797351293]
@@ -141,10 +154,10 @@ theme_override_colors/font_color = Color(0.45, 0.92, 1, 1)
 theme_override_colors/font_outline_color = Color(0.03, 0.08, 0.16, 1)
 theme_override_constants/outline_size = 5
 theme_override_fonts/font = SubResource("SystemFont_hud")
-theme_override_font_sizes/font_size = 26
+theme_override_font_sizes/font_size = 28
 text = "SCORE: 0"
 
-[node name="BestScoreLabel" type="Label" parent="HUD"]
+[node name="BestScoreLabel" type="Label" parent="HUD" unique_id=1601972305]
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
@@ -157,7 +170,7 @@ theme_override_colors/font_color = Color(1, 0.85, 0.35, 1)
 theme_override_colors/font_outline_color = Color(0.12, 0.08, 0.02, 1)
 theme_override_constants/outline_size = 5
 theme_override_fonts/font = SubResource("SystemFont_hud")
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 26
 text = "BEST: 0"
 horizontal_alignment = 2
 
@@ -170,10 +183,10 @@ theme_override_colors/font_color = Color(0.4, 1, 0.72, 1)
 theme_override_colors/font_outline_color = Color(0.03, 0.12, 0.08, 1)
 theme_override_constants/outline_size = 5
 theme_override_fonts/font = SubResource("SystemFont_hud")
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 28
 text = "HP: 3"
 
-[node name="BossBarContainer" type="VBoxContainer" parent="HUD"]
+[node name="BossBarContainer" type="VBoxContainer" parent="HUD" unique_id=280662034]
 visible = false
 anchors_preset = 5
 anchor_left = 0.5
@@ -185,17 +198,17 @@ offset_bottom = 66.0
 grow_horizontal = 2
 theme_override_constants/separation = 6
 
-[node name="BossNameLabel" type="Label" parent="HUD/BossBarContainer"]
+[node name="BossNameLabel" type="Label" parent="HUD/BossBarContainer" unique_id=1225233989]
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.4, 0.45, 1)
 theme_override_colors/font_outline_color = Color(0.12, 0.02, 0.04, 1)
 theme_override_constants/outline_size = 5
 theme_override_fonts/font = SubResource("SystemFont_hud")
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 26
 text = "THE SENTINEL"
 horizontal_alignment = 1
 
-[node name="BossHPBar" type="ProgressBar" parent="HUD/BossBarContainer"]
+[node name="BossHPBar" type="ProgressBar" parent="HUD/BossBarContainer" unique_id=1608596097]
 custom_minimum_size = Vector2(440, 18)
 layout_mode = 2
 theme_override_styles/background = SubResource("StyleBoxFlat_boss_bg")
@@ -203,7 +216,7 @@ theme_override_styles/fill = SubResource("StyleBoxFlat_boss_fill")
 value = 100.0
 show_percentage = false
 
-[node name="WarningLabel" type="Label" parent="HUD"]
+[node name="WarningLabel" type="Label" parent="HUD" unique_id=1775411083]
 visible = false
 anchors_preset = 5
 anchor_left = 0.5
@@ -217,11 +230,11 @@ theme_override_colors/font_color = Color(1, 0.8, 0.25, 1)
 theme_override_colors/font_outline_color = Color(0.15, 0.04, 0.02, 1)
 theme_override_constants/outline_size = 6
 theme_override_fonts/font = SubResource("SystemFont_hud")
-theme_override_font_sizes/font_size = 26
+theme_override_font_sizes/font_size = 28
 text = "WARNING: BOSS INCOMING!"
 horizontal_alignment = 1
 
-[node name="OverlayHUD" type="CanvasLayer" parent="."]
+[node name="OverlayHUD" type="CanvasLayer" parent="." unique_id=1665519826]
 layer = 10
 
 [node name="GameOverPanel" type="VBoxContainer" parent="OverlayHUD" unique_id=1996723901]
@@ -249,7 +262,7 @@ theme_override_font_sizes/font_size = 40
 text = "GAME OVER"
 horizontal_alignment = 1
 
-[node name="BestResultLabel" type="Label" parent="OverlayHUD/GameOverPanel"]
+[node name="BestResultLabel" type="Label" parent="OverlayHUD/GameOverPanel" unique_id=1050009089]
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.85, 0.35, 1)
 theme_override_colors/font_outline_color = Color(0.12, 0.08, 0.02, 1)
@@ -260,18 +273,19 @@ text = "BEST: 0"
 horizontal_alignment = 1
 
 [node name="RestartButton" type="Button" parent="OverlayHUD/GameOverPanel" unique_id=602329316]
+custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.75, 0.96, 1, 1)
 theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
 theme_override_fonts/font = SubResource("SystemFont_hud")
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 26
 theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
-theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/focus = SubResource("StyleBoxFlat_btn_hover")
 text = "PLAY AGAIN"
 
-[node name="PausePanel" type="ColorRect" parent="OverlayHUD"]
+[node name="PausePanel" type="ColorRect" parent="OverlayHUD" unique_id=1437000917]
 process_mode = 3
 visible = false
 anchors_preset = 15
@@ -282,22 +296,22 @@ grow_vertical = 2
 color = Color(0.02, 0.04, 0.09, 0.62)
 script = ExtResource("9_pause_menu")
 
-[node name="PauseBox" type="VBoxContainer" parent="OverlayHUD/PausePanel"]
+[node name="PauseBox" type="VBoxContainer" parent="OverlayHUD/PausePanel" unique_id=1063350224]
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -130.0
-offset_top = -110.0
-offset_right = 130.0
-offset_bottom = 110.0
+offset_left = -135.0
+offset_top = -140.0
+offset_right = 135.0
+offset_bottom = 140.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/separation = 18
+theme_override_constants/separation = 16
 
-[node name="PauseLabel" type="Label" parent="OverlayHUD/PausePanel/PauseBox"]
+[node name="PauseLabel" type="Label" parent="OverlayHUD/PausePanel/PauseBox" unique_id=2019063230]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.45, 0.92, 1, 1)
 theme_override_colors/font_outline_color = Color(0.03, 0.08, 0.16, 1)
@@ -307,43 +321,59 @@ theme_override_font_sizes/font_size = 40
 text = "PAUSED"
 horizontal_alignment = 1
 
-[node name="ResumeButton" type="Button" parent="OverlayHUD/PausePanel/PauseBox"]
+[node name="ResumeButton" type="Button" parent="OverlayHUD/PausePanel/PauseBox" unique_id=1404872169]
+custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.75, 0.96, 1, 1)
 theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
 theme_override_fonts/font = SubResource("SystemFont_hud")
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 26
 theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
-theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/focus = SubResource("StyleBoxFlat_btn_hover")
 text = "RESUME"
 
-[node name="LanguageButton" type="Button" parent="OverlayHUD/PausePanel/PauseBox"]
+[node name="LanguageButton" type="Button" parent="OverlayHUD/PausePanel/PauseBox" unique_id=1375418553]
+custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.75, 0.96, 1, 1)
 theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
 theme_override_fonts/font = SubResource("SystemFont_hud")
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 24
 theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
-theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/focus = SubResource("StyleBoxFlat_btn_hover")
 text = "LANGUAGE: ENGLISH"
 
-[node name="ExitButton" type="Button" parent="OverlayHUD/PausePanel/PauseBox"]
+[node name="MusicButton" type="Button" parent="OverlayHUD/PausePanel/PauseBox" unique_id=1835323574]
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.96, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = SubResource("SystemFont_hud")
+theme_override_font_sizes/font_size = 24
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/focus = SubResource("StyleBoxFlat_btn_hover")
+text = "MUSIC: ON"
+
+[node name="ExitButton" type="Button" parent="OverlayHUD/PausePanel/PauseBox" unique_id=237245715]
+custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.65, 0.68, 1)
 theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
 theme_override_fonts/font = SubResource("SystemFont_hud")
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 24
 theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
-theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/focus = SubResource("StyleBoxFlat_btn_hover")
 text = "EXIT GAME"
 
-[node name="UpgradePanel" type="VBoxContainer" parent="OverlayHUD"]
+[node name="UpgradePanel" type="VBoxContainer" parent="OverlayHUD" unique_id=1978475742]
 process_mode = 3
 visible = false
 anchors_preset = 8
@@ -360,7 +390,7 @@ grow_vertical = 2
 theme_override_constants/separation = 20
 script = ExtResource("13_upgrade_panel")
 
-[node name="TitleLabel" type="Label" parent="OverlayHUD/UpgradePanel"]
+[node name="TitleLabel" type="Label" parent="OverlayHUD/UpgradePanel" unique_id=1593631742]
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.85, 0.3, 1)
 theme_override_colors/font_outline_color = Color(0.1, 0.06, 0.02, 1)
@@ -370,28 +400,28 @@ theme_override_font_sizes/font_size = 28
 text = "BOSS DEFEATED! CHOOSE AN UPGRADE"
 horizontal_alignment = 1
 
-[node name="CardsRow" type="HBoxContainer" parent="OverlayHUD/UpgradePanel"]
-theme = SubResource("Theme_upgrade_cards")
+[node name="CardsRow" type="HBoxContainer" parent="OverlayHUD/UpgradePanel" unique_id=829217260]
 layout_mode = 2
+theme = SubResource("Theme_upgrade_cards")
 theme_override_constants/separation = 16
 alignment = 1
 
-[node name="Card1" type="Button" parent="OverlayHUD/UpgradePanel/CardsRow"]
-custom_minimum_size = Vector2(205, 130)
+[node name="Card1" type="Button" parent="OverlayHUD/UpgradePanel/CardsRow" unique_id=1686310517]
+custom_minimum_size = Vector2(288, 165)
 layout_mode = 2
 text = "UPGRADE 1"
 
-[node name="Card2" type="Button" parent="OverlayHUD/UpgradePanel/CardsRow"]
-custom_minimum_size = Vector2(205, 130)
+[node name="Card2" type="Button" parent="OverlayHUD/UpgradePanel/CardsRow" unique_id=1142086973]
+custom_minimum_size = Vector2(288, 165)
 layout_mode = 2
 text = "UPGRADE 2"
 
-[node name="Card3" type="Button" parent="OverlayHUD/UpgradePanel/CardsRow"]
-custom_minimum_size = Vector2(205, 130)
+[node name="Card3" type="Button" parent="OverlayHUD/UpgradePanel/CardsRow" unique_id=935512564]
+custom_minimum_size = Vector2(288, 165)
 layout_mode = 2
 text = "UPGRADE 3"
 
-[node name="LoopCompletePanel" type="ColorRect" parent="OverlayHUD"]
+[node name="LoopCompletePanel" type="ColorRect" parent="OverlayHUD" unique_id=1794217171]
 process_mode = 3
 visible = false
 anchors_preset = 15
@@ -401,7 +431,7 @@ grow_horizontal = 2
 grow_vertical = 2
 color = Color(0.02, 0.04, 0.09, 0.72)
 
-[node name="LoopBox" type="VBoxContainer" parent="OverlayHUD/LoopCompletePanel"]
+[node name="LoopBox" type="VBoxContainer" parent="OverlayHUD/LoopCompletePanel" unique_id=1860541983]
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5
@@ -417,7 +447,7 @@ grow_vertical = 2
 theme_override_constants/separation = 22
 alignment = 1
 
-[node name="TitleLabel" type="Label" parent="OverlayHUD/LoopCompletePanel/LoopBox"]
+[node name="TitleLabel" type="Label" parent="OverlayHUD/LoopCompletePanel/LoopBox" unique_id=1300195347]
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.85, 0.3, 1)
 theme_override_colors/font_outline_color = Color(0.12, 0.06, 0.02, 1)
@@ -427,31 +457,32 @@ theme_override_font_sizes/font_size = 32
 text = "CONGRATULATIONS!"
 horizontal_alignment = 1
 
-[node name="BodyLabel" type="Label" parent="OverlayHUD/LoopCompletePanel/LoopBox"]
+[node name="BodyLabel" type="Label" parent="OverlayHUD/LoopCompletePanel/LoopBox" unique_id=547948470]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.86, 0.96, 1, 1)
 theme_override_colors/font_outline_color = Color(0.02, 0.06, 0.12, 1)
 theme_override_constants/outline_size = 5
 theme_override_fonts/font = SubResource("SystemFont_hud")
-theme_override_font_sizes/font_size = 19
+theme_override_font_sizes/font_size = 24
 text = "You defeated the final boss!"
 horizontal_alignment = 1
 autowrap_mode = 3
 
-[node name="ContinueButton" type="Button" parent="OverlayHUD/LoopCompletePanel/LoopBox"]
+[node name="ContinueButton" type="Button" parent="OverlayHUD/LoopCompletePanel/LoopBox" unique_id=1583158815]
+custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 size_flags_horizontal = 4
 theme_override_colors/font_color = Color(0.75, 0.96, 1, 1)
 theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
 theme_override_fonts/font = SubResource("SystemFont_hud")
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 26
 theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
-theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/focus = SubResource("StyleBoxFlat_btn_hover")
 text = "CONTINUE TO LOOP 2"
 
-[node name="StartPanel" type="ColorRect" parent="OverlayHUD"]
+[node name="StartPanel" type="ColorRect" parent="OverlayHUD" unique_id=740931992]
 process_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -460,7 +491,7 @@ grow_horizontal = 2
 grow_vertical = 2
 color = Color(0.02, 0.04, 0.09, 0.58)
 
-[node name="StartBox" type="VBoxContainer" parent="OverlayHUD/StartPanel"]
+[node name="StartBox" type="VBoxContainer" parent="OverlayHUD/StartPanel" unique_id=1570895449]
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5
@@ -475,52 +506,54 @@ grow_horizontal = 2
 grow_vertical = 2
 theme_override_constants/separation = 24
 
-[node name="Title" type="Label" parent="OverlayHUD/StartPanel/StartBox"]
+[node name="Title" type="Label" parent="OverlayHUD/StartPanel/StartBox" unique_id=1729189125]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.45, 0.92, 1, 1)
 theme_override_colors/font_outline_color = Color(0.03, 0.08, 0.16, 1)
 theme_override_constants/outline_size = 6
 theme_override_fonts/font = SubResource("SystemFont_hud")
-theme_override_font_sizes/font_size = 32
+theme_override_font_sizes/font_size = 40
 text = "FIRST SHOOTER GAME"
 horizontal_alignment = 1
 
-[node name="BestLabel" type="Label" parent="OverlayHUD/StartPanel/StartBox"]
+[node name="BestLabel" type="Label" parent="OverlayHUD/StartPanel/StartBox" unique_id=139003139]
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.85, 0.35, 1)
 theme_override_colors/font_outline_color = Color(0.12, 0.08, 0.02, 1)
 theme_override_constants/outline_size = 5
 theme_override_fonts/font = SubResource("SystemFont_hud")
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 24
 text = "BEST: 0"
 horizontal_alignment = 1
 
-[node name="StartButton" type="Button" parent="OverlayHUD/StartPanel/StartBox"]
+[node name="StartButton" type="Button" parent="OverlayHUD/StartPanel/StartBox" unique_id=1276327174]
+custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 size_flags_horizontal = 4
 theme_override_colors/font_color = Color(0.75, 0.96, 1, 1)
 theme_override_fonts/font = SubResource("SystemFont_hud")
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 26
 theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
-theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/focus = SubResource("StyleBoxFlat_btn_hover")
 text = "PRESS TO START"
 
-[node name="LanguageButton" type="Button" parent="OverlayHUD/StartPanel/StartBox"]
+[node name="LanguageButton" type="Button" parent="OverlayHUD/StartPanel/StartBox" unique_id=1579938885]
+custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 size_flags_horizontal = 4
 theme_override_colors/font_color = Color(0.75, 0.96, 1, 1)
 theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
 theme_override_fonts/font = SubResource("SystemFont_hud")
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 24
 theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
-theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/focus = SubResource("StyleBoxFlat_btn_hover")
 text = "LANGUAGE: ENGLISH"
 
-[node name="BossIntroOverlay" type="ColorRect" parent="OverlayHUD"]
+[node name="BossIntroOverlay" type="ColorRect" parent="OverlayHUD" unique_id=1181265246]
 process_mode = 3
 visible = false
 anchors_preset = 15
@@ -531,7 +564,7 @@ grow_vertical = 2
 color = Color(0.01, 0.015, 0.03, 0.98)
 script = ExtResource("15_boss_intro_overlay")
 
-[node name="AspectContainer" type="AspectRatioContainer" parent="OverlayHUD/BossIntroOverlay"]
+[node name="AspectContainer" type="AspectRatioContainer" parent="OverlayHUD/BossIntroOverlay" unique_id=1557308129]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -540,11 +573,11 @@ grow_horizontal = 2
 grow_vertical = 2
 ratio = 1.77778
 
-[node name="VideoPlayer" type="VideoStreamPlayer" parent="OverlayHUD/BossIntroOverlay/AspectContainer"]
+[node name="VideoPlayer" type="VideoStreamPlayer" parent="OverlayHUD/BossIntroOverlay/AspectContainer" unique_id=671599411]
 layout_mode = 2
 expand = true
 
-[node name="SkipLabel" type="Label" parent="OverlayHUD/BossIntroOverlay"]
+[node name="SkipLabel" type="Label" parent="OverlayHUD/BossIntroOverlay" unique_id=1261255816]
 layout_mode = 1
 anchors_preset = 3
 anchor_left = 1.0
@@ -561,9 +594,19 @@ theme_override_colors/font_color = Color(0.75, 0.92, 1, 0.85)
 theme_override_colors/font_outline_color = Color(0.02, 0.05, 0.1, 1)
 theme_override_constants/outline_size = 4
 theme_override_fonts/font = SubResource("SystemFont_hud")
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 24
 text = "[SPACE / ESC] SKIP"
 horizontal_alignment = 2
+
+[node name="TransitionFade" type="ColorRect" parent="OverlayHUD"]
+process_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.01, 0.015, 0.03, 0)
 
 [node name="Camera2D" type="Camera2D" parent="." unique_id=221600002]
 anchor_mode = 0
@@ -581,9 +624,18 @@ max_polyphony = 8
 [node name="HitSFX" type="AudioStreamPlayer" parent="." unique_id=1549486877]
 stream = ExtResource("7_hit_sfx")
 
-[node name="BossAlarm" type="AudioStreamPlayer" parent="."]
+[node name="BossAlarm" type="AudioStreamPlayer" parent="." unique_id=1786772920]
 stream = ExtResource("14_boss_alarm")
 volume_db = -8.0
 
-[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+[node name="FinalBossAlarm" type="AudioStreamPlayer" parent="." unique_id=1628631655]
+stream = ExtResource("17_final_boss_alarm")
+volume_db = -7.0
+
+[node name="EnemyShootSFX" type="AudioStreamPlayer" parent="." unique_id=317461513]
+stream = ExtResource("18_enemy_shoot")
+volume_db = -12.0
+max_polyphony = 6
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=136088059]
 environment = SubResource("Environment_glow")

@@ -9,9 +9,67 @@ signal defeated(enemy: BoardingEnemy)
 
 enum State { PATROL, CHASE, WINDUP, ATTACK, HURT }
 
+const THEME_SHADER := preload("res://assets/shaders/boarding_enemy_theme.gdshader")
+const SHIP_THEMES: Array[Dictionary] = [
+	# 0: The Sentinel (Soğuk Kobalt Mavi Zırh + Elektrik Cyan Bıçak/Vizör)
+	{
+		"strength": 1.0,
+		"armor": Color(0.10, 0.62, 1.0),
+		"desat": 0.0,
+		"bright": 1.18,
+		"blade": Color(0.32, 0.98, 1.0),
+		"boost": 1.32,
+		"metal": Color(0.72, 0.90, 1.24),
+		"metal_str": 0.55,
+		"metal_bright": 1.06,
+	},
+	# 1: Crimson Charger (Erimiş Kehribar-Turuncu Zırh + Güneş Sarısı Plazma)
+	{
+		"strength": 1.0,
+		"armor": Color(1.0, 0.56, 0.08),
+		"desat": 0.0,
+		"bright": 1.15,
+		"blade": Color(1.0, 0.92, 0.30),
+		"boost": 1.35,
+		"metal": Color(1.18, 0.88, 0.68),
+		"metal_str": 0.48,
+		"metal_bright": 0.95,
+	},
+	# 2: Hive Carrier (Biyo-Mor Kitin Zırh + Toksik Asit Yeşili Plazma)
+	{
+		"strength": 1.0,
+		"armor": Color(0.66, 0.20, 1.0),
+		"desat": 0.0,
+		"bright": 1.15,
+		"blade": Color(0.24, 1.0, 0.38),
+		"boost": 1.34,
+		"metal": Color(0.94, 0.74, 1.22),
+		"metal_str": 0.55,
+		"metal_bright": 1.0,
+	},
+	# 3: Prism Core (Parlak İnci-Beyaz Kristal Zırh + Altın/Prizma Plazma)
+	{
+		"strength": 1.0,
+		"armor": Color(0.92, 0.97, 1.0),
+		"desat": 0.85,
+		"bright": 1.35,
+		"blade": Color(1.0, 0.86, 0.32),
+		"boost": 1.35,
+		"metal": Color(1.12, 1.20, 1.30),
+		"metal_str": 0.65,
+		"metal_bright": 1.28,
+	},
+	# 4: Apex Overlord (Orijinal Obsidyen & Kan Kızılı)
+	{
+		"strength": 0.0,
+		"rim": 0.78,
+	},
+]
+
 @export_group("Statlar")
 @export var max_hp: int = 6
 @export var attack_damage: int = 1
+@export var ship_theme_index: int = 4
 
 @export_group("Devriye & Yakınlık Sensörü")
 @export var aggro_radius: float = 300.0
@@ -82,6 +140,29 @@ func _ready() -> void:
 	_patrol_dir = -1 if randf() < 0.5 else 1
 	facing_dir = _patrol_dir
 	_apply_facing()
+	apply_ship_theme(ship_theme_index)
+
+
+func apply_ship_theme(theme_idx: int) -> void:
+	ship_theme_index = clampi(theme_idx, 0, SHIP_THEMES.size() - 1)
+	if anim_sprite == null or not is_instance_valid(anim_sprite):
+		return
+	var cfg: Dictionary = SHIP_THEMES[ship_theme_index]
+	var strength := float(cfg.get("strength", 0.0))
+	var mat := ShaderMaterial.new()
+	mat.shader = THEME_SHADER
+	mat.set_shader_parameter("theme_strength", strength)
+	mat.set_shader_parameter("rim_strength", float(cfg.get("rim", 0.0)))
+	if strength > 0.0:
+		mat.set_shader_parameter("armor_tint", cfg["armor"])
+		mat.set_shader_parameter("armor_desaturate", float(cfg["desat"]))
+		mat.set_shader_parameter("armor_brightness", float(cfg["bright"]))
+		mat.set_shader_parameter("blade_color", cfg["blade"])
+		mat.set_shader_parameter("blade_boost", float(cfg["boost"]))
+		mat.set_shader_parameter("metal_tint", cfg["metal"])
+		mat.set_shader_parameter("metal_tint_strength", float(cfg["metal_str"]))
+		mat.set_shader_parameter("metal_brightness", float(cfg.get("metal_bright", 1.0)))
+	anim_sprite.material = mat
 
 
 func _physics_process(delta: float) -> void:

@@ -117,6 +117,20 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	visual.scale = visual.scale.lerp(Vector2.ONE, minf(1.0, delta * 12.0))
 
+	if anim_sprite.animation == "run":
+		anim_sprite.speed_scale = clampf(absf(velocity.x) / maxf(_personal_speed, 1.0), 0.55, 1.35)
+	else:
+		anim_sprite.speed_scale = 1.0
+
+	var target_rot := 0.0
+	if state == State.WINDUP:
+		target_rot = -float(facing_dir) * 0.12
+	elif state == State.ATTACK:
+		target_rot = float(facing_dir) * 0.10
+	elif (state == State.PATROL or state == State.CHASE) and absf(velocity.x) > 18.0:
+		target_rot = float(facing_dir) * clampf(absf(velocity.x) / maxf(_personal_speed, 1.0), 0.0, 1.0) * 0.075
+	visual.rotation = lerpf(visual.rotation, target_rot, minf(1.0, delta * 14.0))
+
 
 func _process_patrol(delta: float) -> void:
 	# Yakınlık sensörü: Oyuncu aggro_radius içine girerse alarm verip takibe geç!

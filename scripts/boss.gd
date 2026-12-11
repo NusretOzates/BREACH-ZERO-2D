@@ -13,8 +13,8 @@ const BOSS_NAMES: Array[String] = [
 	"PRISM CORE",
 	"APEX OVERLORD",
 ]
-# The first boss faces four barrels; later bosses face five and a shorter fire cooldown.
-const BOSS_BASE_HP: Array[int] = [180, 280, 360, 420, 560]
+# Ship tier now upgrades after each boss defeat (Tier 1 vs Boss 1 -> Tier 5 vs Boss 5 -> Tier 6 for Loop 2).
+const BOSS_BASE_HP: Array[int] = [70, 140, 220, 300, 440]
 
 @export var enemy_bullet_scene: PackedScene
 @export var drone_scene: PackedScene
@@ -29,6 +29,8 @@ var _action_timer: float = 0.0
 var _secondary_timer: float = 0.0
 var _spiral_angle: float = 0.0
 var _flash_tween: Tween = null
+var _hit_shield: float = 0.0
+var _shader_time: float = 0.0
 
 enum ChargeState { CHASE, AIM, DASH, STUN }
 
@@ -63,6 +65,30 @@ func _ready() -> void:
 
 func get_boss_name() -> String:
 	return BOSS_NAMES[boss_index]
+
+
+func _get_active_shader_material() -> ShaderMaterial:
+	if boss_index < 0 or boss_index >= visuals.size():
+		return null
+	var spr := visuals[boss_index].get_node_or_null("Sprite2D") as Sprite2D
+	if spr and spr.material is ShaderMaterial:
+		return spr.material as ShaderMaterial
+	return null
+
+
+func _process(delta: float) -> void:
+	var mat := _get_active_shader_material()
+	if mat == null:
+		return
+	_shader_time += delta
+	var hp_ratio := float(hp) / float(maxi(max_hp, 1))
+	var rage := clampf((0.40 - hp_ratio) / 0.40, 0.0, 1.0)
+	var pulse_speed := lerpf(3.0, 11.0, rage)
+	var pulse := lerpf(0.8, 1.8, rage) + sin(_shader_time * pulse_speed) * lerpf(0.35, 0.95, rage)
+	_hit_shield = maxf(0.0, _hit_shield - delta * 4.5)
+	mat.set_shader_parameter("rage_amount", rage)
+	mat.set_shader_parameter("emission_pulse", pulse)
+	mat.set_shader_parameter("hit_shield", _hit_shield)
 
 
 func _physics_process(delta: float) -> void:
@@ -248,8 +274,11 @@ func take_damage(amount: int = 1) -> void:
 		queue_free()
 		defeated.emit(global_position, score_value)
 	else:
-		if _flash_tween:
-			_flash_tween.kill()
-		modulate = Color(2.3, 2.3, 2.3, 1.0)
-		_flash_tween = create_tween()
-		_flash_tween.tween_property(self, "modulate", Color.WHITE, 0.1)
+		if _get_active_shader_material() != null:
+			_hit_shield = 1.0
+		else:
+			if _flash_tween:
+				_flash_tween.kill()
+			modulate = Color(2.3, 2.3, 2.3, 1.0)
+			_flash_tween = create_tween()
+			_flash_tween.tween_property(self, "modulate", Color.WHITE, 0.1)

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bwr6kbafkpexr"
-path="res://.godot/imported/elite_run.png-9a7e4681b51b9076b9b1d2aa54b02317.ctex"
+uid="uid://bl02ou757wym7"
+path="res://.godot/imported/elite_run4.png-0ac96b85859a4e24746f46e8f7f29957.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/boarding/elite_run.png"
-dest_files=["res://.godot/imported/elite_run.png-9a7e4681b51b9076b9b1d2aa54b02317.ctex"]
+source_file="res://assets/sprites/boarding/elite_run4.png"
+dest_files=["res://.godot/imported/elite_run4.png-0ac96b85859a4e24746f46e8f7f29957.ctex"]
 
 [params]
 

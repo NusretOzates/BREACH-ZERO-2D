@@ -8,106 +8,212 @@ signal language_changed(lang: String)
 const SETTINGS_PATH := "user://settings.cfg"
 const SUPPORTED_LANGUAGES: Array[String] = ["en", "tr"]
 
+## Key-first translation table: key -> { lang -> text }
+## Adding a new key keeps all translations side-by-side so none are missed.
 const TRANSLATIONS: Dictionary = {
-	"en": {
-		"game_title": "FIRST SHOOTER GAME",
-		"press_to_start": "PRESS TO START",
-		"lang_button": "LANGUAGE: ENGLISH",
-		"score": "SCORE: %d",
-		"best_score": "BEST: %d",
-		"new_best": "NEW BEST: %d!",
-		"hp": "HP: %d",
-		"hp_fraction": "HP: %d / %d",
-		"game_over": "GAME OVER",
-		"play_again": "PLAY AGAIN",
-		"paused": "PAUSED",
-		"resume": "RESUME",
-		"exit_game": "EXIT GAME",
-		"warning_boss": "WARNING: BOSS INCOMING!",
-		"upgrade_title": "BOSS DEFEATED! CHOOSE AN UPGRADE",
-		"skip_intro": "[SPACE / ESC] SKIP",
-		"skip_intro_touch": "TAP TO SKIP",
-		"deck_title": "HOSTILE VESSEL",
-		"deck_suffix": "DECK 01",
-		"deck_01_sub": "ARMORED HANGAR",
-		"deck_02_sub": "THRUSTER ENGINE BAY",
-		"deck_03_sub": "BIO-MECHANICAL DRONE BAY",
-		"deck_04_sub": "CRYSTALLINE REACTOR",
-		"deck_05_sub": "OBSIDIAN THRONE BRIDGE",
-		"boarding_breach": "HULL BREACHED! BOARDING %s...",
-		"hostiles_left": "HOSTILES: %d",
-		"deck_cleared": "DECK CLEARED!",
-		"boarding_failed": "BOARDING FAILED",
-		"boarding_controls": "A/D: Move   |   Space / W: Jump   |   S + Space: Drop Down   |   Ctrl: Dodge   |   LMB / J: Slash",
-		"boarding_controls_touch": "Stick: Move   |   Down + Jump: Drop Down   |   Right: Slash / Jump / Dodge",
-		"touch_move": "MOVE",
-		"touch_aim_auto": "AIM (AUTO)",
-		"touch_dash": "DASH",
-		"touch_slash": "SLASH",
-		"touch_jump": "JUMP",
-		"touch_dodge": "DODGE",
-		"upg_piercing_title": "PIERCING SHOTS",
-		"upg_piercing_desc": "Bullets pass through\n+1 extra enemy",
-		"upg_ricochet_title": "RICOCHET",
-		"upg_ricochet_desc": "Bullets bounce to\n+1 nearby enemy",
-		"upg_dash_nova_title": "DASH NOVA",
-		"upg_dash_nova_desc": "Dashing triggers a\ndamaging shockwave",
-		"upg_rocket_core_title": "ROCKET CORE",
-		"upg_rocket_core_desc": "+20% chance to fire\nexplosive Rockets",
-		"upg_overclock_title": "OVERCLOCK",
-		"upg_overclock_desc": "+20% fire rate &\n+15% bullet speed",
-		"upg_nano_repair_title": "NANO REPAIR",
-		"upg_nano_repair_desc": "+2 HP now & +1 HP\nevery 20 kills",
+	"game_title": {
+		"en": "FIRST SHOOTER GAME",
+		"tr": "FIRST SHOOTER GAME",
 	},
-	"tr": {
-		"game_title": "FIRST SHOOTER GAME",
-		"press_to_start": "BAŞLAMAK İÇİN BAS",
-		"lang_button": "DİL: TÜRKÇE",
-		"score": "SKOR: %d",
-		"best_score": "EN İYİ: %d",
-		"new_best": "YENİ REKOR: %d!",
-		"hp": "CAN: %d",
-		"hp_fraction": "CAN: %d / %d",
-		"game_over": "OYUN BİTTİ",
-		"play_again": "TEKRAR OYNA",
-		"paused": "DURAKLATILDI",
-		"resume": "DEVAM ET",
-		"exit_game": "OYUNDAN ÇIK",
-		"warning_boss": "UYARI: BOSS GELİYOR!",
-		"upgrade_title": "BOSS YENİLDİ! YÜKSELTME SEÇ",
-		"skip_intro": "[SPACE / ESC] GEÇ",
-		"skip_intro_touch": "GEÇMEK İÇİN DOKUN",
-		"deck_title": "DÜŞMAN GEMİSİ",
-		"deck_suffix": "GÜVERTE 01",
-		"deck_01_sub": "ZIRHLI HANGAR",
-		"deck_02_sub": "İTİCİ MOTOR DAİRESİ",
-		"deck_03_sub": "BİYOMEKANİK DRON KOVANI",
-		"deck_04_sub": "KRİSTAL REAKTÖR ODASI",
-		"deck_05_sub": "OBSİDYEN TAHT KÖPRÜSÜ",
-		"boarding_breach": "GÖVDE DELİNDİ! %s GEMİSİNE SIZILIYOR...",
-		"hostiles_left": "DÜŞMAN: %d",
-		"deck_cleared": "GÜVERTE TEMİZLENDİ!",
-		"boarding_failed": "BASKIN BAŞARISIZ",
-		"boarding_controls": "A/D: Hareket   |   Space / W: Zıpla   |   S + Space: Platformdan İn   |   Ctrl: Dodge   |   Sol Tık / J: Kılıç",
-		"boarding_controls_touch": "Joystick: Hareket   |   Aşağı + Zıpla: İn   |   Sağ: Kılıç / Zıpla / Dodge",
-		"touch_move": "HAREKET",
-		"touch_aim_auto": "NİŞAN (OTO)",
-		"touch_dash": "DASH",
-		"touch_slash": "KILIÇ",
-		"touch_jump": "ZIPLA",
-		"touch_dodge": "DODGE",
-		"upg_piercing_title": "DELİCİ ATIŞ",
-		"upg_piercing_desc": "Mermiler +1 fazladan\ndüşmanın içinden geçer",
-		"upg_ricochet_title": "SEKEN MERMİ",
-		"upg_ricochet_desc": "Mermiler yakındaki\n+1 düşmana seker",
-		"upg_dash_nova_title": "DASH NOVA",
-		"upg_dash_nova_desc": "Dash attığında yakına\nşok dalgası yayar",
-		"upg_rocket_core_title": "ROKET ÇEKİRDEĞİ",
-		"upg_rocket_core_desc": "Patlayıcı roket atma\nihtimali +%20 artar",
-		"upg_overclock_title": "HIZ AŞIRTMA",
-		"upg_overclock_desc": "Atış hızı +%20 &\nmermi hızı +%15",
-		"upg_nano_repair_title": "NANO ONARIM",
-		"upg_nano_repair_desc": "Hemen +2 CAN & her\n20 öldürmede +1 CAN",
+	"press_to_start": {
+		"en": "PRESS TO START",
+		"tr": "BAŞLAMAK İÇİN BAS",
+	},
+	"lang_button": {
+		"en": "LANGUAGE: ENGLISH",
+		"tr": "DİL: TÜRKÇE",
+	},
+	"score": {
+		"en": "SCORE: %d",
+		"tr": "SKOR: %d",
+	},
+	"best_score": {
+		"en": "BEST: %d",
+		"tr": "EN İYİ: %d",
+	},
+	"new_best": {
+		"en": "NEW BEST: %d!",
+		"tr": "YENİ REKOR: %d!",
+	},
+	"hp": {
+		"en": "HP: %d",
+		"tr": "CAN: %d",
+	},
+	"hp_fraction": {
+		"en": "HP: %d / %d",
+		"tr": "CAN: %d / %d",
+	},
+	"game_over": {
+		"en": "GAME OVER",
+		"tr": "OYUN BİTTİ",
+	},
+	"play_again": {
+		"en": "PLAY AGAIN",
+		"tr": "TEKRAR OYNA",
+	},
+	"paused": {
+		"en": "PAUSED",
+		"tr": "DURAKLATILDI",
+	},
+	"resume": {
+		"en": "RESUME",
+		"tr": "DEVAM ET",
+	},
+	"exit_game": {
+		"en": "EXIT GAME",
+		"tr": "OYUNDAN ÇIK",
+	},
+	"warning_boss": {
+		"en": "WARNING: BOSS INCOMING!",
+		"tr": "UYARI: BOSS GELİYOR!",
+	},
+	"upgrade_title": {
+		"en": "BOSS DEFEATED! CHOOSE AN UPGRADE",
+		"tr": "BOSS YENİLDİ! YÜKSELTME SEÇ",
+	},
+	"loop_victory_title": {
+		"en": "CONGRATULATIONS — LOOP %d CLEAR!",
+		"tr": "TEBRİKLER — LOOP %d TAMAMLANDI!",
+	},
+	"loop_victory_body": {
+		"en": "You defeated the final boss %s!\nNow you will begin Loop %d without leaving any of your upgrades, ship tier, or score behind.",
+		"tr": "Tebrikler, son boss %s düşmanını öldürdünüz!\nŞimdi hiçbir kazancınızı geride bırakmadan Loop %d'e başlayacaksınız.",
+	},
+	"loop_victory_continue": {
+		"en": "CONTINUE TO LOOP %d",
+		"tr": "LOOP %d'E DEVAM ET",
+	},
+	"skip_intro": {
+		"en": "[SPACE / ESC] SKIP",
+		"tr": "[SPACE / ESC] GEÇ",
+	},
+	"skip_intro_touch": {
+		"en": "TAP TO SKIP",
+		"tr": "GEÇMEK İÇİN DOKUN",
+	},
+	"deck_title": {
+		"en": "HOSTILE VESSEL",
+		"tr": "DÜŞMAN GEMİSİ",
+	},
+	"deck_suffix": {
+		"en": "DECK 01",
+		"tr": "GÜVERTE 01",
+	},
+	"deck_01_sub": {
+		"en": "ARMORED HANGAR",
+		"tr": "ZIRHLI HANGAR",
+	},
+	"deck_02_sub": {
+		"en": "THRUSTER ENGINE BAY",
+		"tr": "İTİCİ MOTOR DAİRESİ",
+	},
+	"deck_03_sub": {
+		"en": "BIO-MECHANICAL DRONE BAY",
+		"tr": "BİYOMEKANİK DRON KOVANI",
+	},
+	"deck_04_sub": {
+		"en": "CRYSTALLINE REACTOR",
+		"tr": "KRİSTAL REAKTÖR ODASI",
+	},
+	"deck_05_sub": {
+		"en": "OBSIDIAN THRONE BRIDGE",
+		"tr": "OBSİDYEN TAHT KÖPRÜSÜ",
+	},
+	"boarding_breach": {
+		"en": "HULL BREACHED! BOARDING %s...",
+		"tr": "GÖVDE DELİNDİ! %s GEMİSİNE SIZILIYOR...",
+	},
+	"hostiles_left": {
+		"en": "HOSTILES: %d",
+		"tr": "DÜŞMAN: %d",
+	},
+	"deck_cleared": {
+		"en": "DECK CLEARED!",
+		"tr": "GÜVERTE TEMİZLENDİ!",
+	},
+	"boarding_failed": {
+		"en": "BOARDING FAILED",
+		"tr": "BASKIN BAŞARISIZ",
+	},
+	"boarding_controls": {
+		"en": "A/D: Move   |   Space / W: Jump   |   S + Space: Drop Down   |   Ctrl: Dodge   |   LMB / J: Slash",
+		"tr": "A/D: Hareket   |   Space / W: Zıpla   |   S + Space: Platformdan İn   |   Ctrl: Dodge   |   Sol Tık / J: Kılıç",
+	},
+	"boarding_controls_touch": {
+		"en": "Stick: Move   |   Down + Jump: Drop Down   |   Right: Slash / Jump / Dodge",
+		"tr": "Joystick: Hareket   |   Aşağı + Zıpla: İn   |   Sağ: Kılıç / Zıpla / Dodge",
+	},
+	"touch_move": {
+		"en": "MOVE",
+		"tr": "HAREKET",
+	},
+	"touch_aim_auto": {
+		"en": "AIM (AUTO)",
+		"tr": "NİŞAN (OTO)",
+	},
+	"touch_dash": {
+		"en": "DASH",
+		"tr": "DASH",
+	},
+	"touch_slash": {
+		"en": "SLASH",
+		"tr": "KILIÇ",
+	},
+	"touch_jump": {
+		"en": "JUMP",
+		"tr": "ZIPLA",
+	},
+	"touch_dodge": {
+		"en": "DODGE",
+		"tr": "DODGE",
+	},
+	"upg_piercing_title": {
+		"en": "PIERCING SHOTS",
+		"tr": "DELİCİ ATIŞ",
+	},
+	"upg_piercing_desc": {
+		"en": "Bullets pass through\n+1 extra enemy",
+		"tr": "Mermiler +1 fazladan\ndüşmanın içinden geçer",
+	},
+	"upg_ricochet_title": {
+		"en": "RICOCHET",
+		"tr": "SEKEN MERMİ",
+	},
+	"upg_ricochet_desc": {
+		"en": "Bullets bounce to\n+1 nearby enemy",
+		"tr": "Mermiler yakındaki\n+1 düşmana seker",
+	},
+	"upg_dash_nova_title": {
+		"en": "DASH NOVA",
+		"tr": "DASH NOVA",
+	},
+	"upg_dash_nova_desc": {
+		"en": "Dashing triggers a\ndamaging shockwave",
+		"tr": "Dash attığında yakına\nşok dalgası yayar",
+	},
+	"upg_rocket_core_title": {
+		"en": "ROCKET CORE",
+		"tr": "ROKET ÇEKİRDEĞİ",
+	},
+	"upg_rocket_core_desc": {
+		"en": "+20% chance to fire\nexplosive Rockets",
+		"tr": "Patlayıcı roket atma\nihtimali +%20 artar",
+	},
+	"upg_overclock_title": {
+		"en": "OVERCLOCK",
+		"tr": "HIZ AŞIRTMA",
+	},
+	"upg_overclock_desc": {
+		"en": "+20% fire rate &\n+15% bullet speed",
+		"tr": "Atış hızı +%20 &\nmermi hızı +%15",
+	},
+	"upg_nano_repair_title": {
+		"en": "NANO REPAIR",
+		"tr": "NANO ONARIM",
+	},
+	"upg_nano_repair_desc": {
+		"en": "+2 HP now & +1 HP\nevery 20 kills",
+		"tr": "Hemen +2 CAN & her\n20 öldürmede +1 CAN",
 	},
 }
 
@@ -119,10 +225,10 @@ func _ready() -> void:
 
 
 func t(key: String) -> String:
-	var table: Dictionary = TRANSLATIONS.get(current_lang, TRANSLATIONS["en"])
-	if table.has(key):
-		return table[key]
-	return TRANSLATIONS["en"].get(key, key)
+	var entry: Dictionary = TRANSLATIONS.get(key, {})
+	if entry.has(current_lang):
+		return entry[current_lang]
+	return entry.get("en", key)
 
 
 func set_language(lang: String) -> void:

@@ -54,6 +54,7 @@ var _hit_enemies_this_swing: Array[Node] = []
 @onready var dodge_sfx: AudioStreamPlayer = $DodgeSFX
 @onready var land_sfx: AudioStreamPlayer = $LandSFX
 @onready var hit_sfx: AudioStreamPlayer = $HitSFX
+@onready var sword_light: PointLight2D = get_node_or_null("SwordLight")
 
 
 func _ready() -> void:
@@ -130,6 +131,8 @@ func _physics_process(delta: float) -> void:
 func _apply_facing() -> void:
 	anim_sprite.flip_h = facing_dir < 0
 	sword_shape.position.x = absf(sword_shape.position.x) * facing_dir
+	if sword_light:
+		sword_light.position.x = 28.0 * facing_dir
 
 
 func _update_timers(delta: float) -> void:
@@ -233,6 +236,13 @@ func _spawn_dodge_ghost_tick(delta: float) -> void:
 
 func _update_visuals(delta: float, input_dir: float) -> void:
 	visual.scale = visual.scale.lerp(Vector2.ONE, minf(1.0, delta * 14.0))
+
+	if sword_light:
+		var target_energy := 2.4 if _is_attacking else (1.55 if _is_dodging else 1.0)
+		var target_scale := 2.8 if _is_attacking else (2.3 if _is_dodging else 2.0)
+		var blend := minf(1.0, delta * 14.0)
+		sword_light.energy = lerpf(sword_light.energy, target_energy, blend)
+		sword_light.texture_scale = lerpf(sword_light.texture_scale, target_scale, blend)
 
 	if _is_dodging:
 		anim_sprite.modulate = Color(0.55, 0.95, 1.0, 0.78)

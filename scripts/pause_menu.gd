@@ -10,6 +10,7 @@ extends Control
 @onready var start_panel: Control = $"../StartPanel"
 @onready var game_over_panel: Control = $"../GameOverPanel"
 @onready var upgrade_panel: Control = $"../UpgradePanel"
+@onready var loop_complete_panel: Control = $"../LoopCompletePanel"
 @onready var boss_intro_overlay: Control = $"../BossIntroOverlay"
 
 
@@ -47,7 +48,7 @@ func _on_exit_pressed() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") and not event.is_echo():
-		if start_panel.visible or game_over_panel.visible or upgrade_panel.visible or (boss_intro_overlay and boss_intro_overlay.visible):
+		if start_panel.visible or game_over_panel.visible or upgrade_panel.visible or (loop_complete_panel and loop_complete_panel.visible) or (boss_intro_overlay and boss_intro_overlay.visible):
 			return
 		var main_node := get_tree().current_scene
 		if main_node and "active_boarding" in main_node and is_instance_valid(main_node.active_boarding) and main_node.active_boarding.is_finishing():

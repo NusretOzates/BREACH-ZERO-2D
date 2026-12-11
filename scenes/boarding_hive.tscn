@@ -54,9 +54,9 @@ shader_parameter/normal_depth = 1.4
 shader_parameter/flip_normal_y = true
 shader_parameter/foreground_only = true
 shader_parameter/fg_depth_min = 0.78
-shader_parameter/fg_side_margin = 0.135
-shader_parameter/fg_floor_y_min = 0.915
-shader_parameter/fg_ceiling_y_max = 0.11
+shader_parameter/fg_side_margin = 0.05
+shader_parameter/fg_floor_y_min = 0.922
+shader_parameter/fg_ceiling_y_max = 0.1
 
 [sub_resource type="Gradient" id="Gradient_light"]
 offsets = PackedFloat32Array(0, 0.45, 1)

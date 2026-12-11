@@ -13,6 +13,12 @@ uniform vec3 metal_tint : source_color = vec3(0.75, 0.92, 1.2);
 uniform float metal_tint_strength : hint_range(0.0, 1.0) = 0.5;
 uniform float metal_brightness : hint_range(0.5, 2.0) = 1.0;
 
+varying vec4 v_modulate;
+
+void vertex() {
+	v_modulate = COLOR;
+}
+
 vec3 rgb2hsv(vec3 c) {
 	vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
 	vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
@@ -64,6 +70,6 @@ void fragment() {
 		base_rgb = mix(base_rgb, themed, theme_strength);
 	}
 
-	// Hit-flash (modulate) desteğini koru!
-	COLOR = vec4(base_rgb * COLOR.rgb, tex.a * COLOR.a);
+	// Hit-flash (modulate) desteğini koru (vertex COLOR = modulate * self_modulate)
+	COLOR = vec4(base_rgb * v_modulate.rgb, tex.a * v_modulate.a);
 }

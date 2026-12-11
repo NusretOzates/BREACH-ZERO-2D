@@ -144,7 +144,7 @@ func _ready() -> void:
 
 func apply_ship_theme(theme_idx: int) -> void:
 	ship_theme_index = clampi(theme_idx, 0, SHIP_THEMES.size() - 1)
-	if not is_node_ready() or not is_instance_valid(anim_sprite):
+	if anim_sprite == null or not is_instance_valid(anim_sprite):
 		return
 	var cfg: Dictionary = SHIP_THEMES[ship_theme_index]
 	var strength := float(cfg.get("strength", 0.0))

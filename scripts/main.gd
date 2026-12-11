@@ -192,13 +192,14 @@ func _get_space_wave_music() -> AudioStream:
 
 
 func _play_music(track: AudioStream) -> void:
-	var same_track := (music_player.stream == track)
-	music_player.stream = track
 	if _music_muted:
+		music_player.stream = track
 		music_player.stop()
 		return
-	if same_track and music_player.playing:
+	if music_player.stream == track and music_player.playing:
 		return
+	music_player.stream = track
+	music_player.stream_paused = false
 	music_player.play()
 
 

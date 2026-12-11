@@ -513,7 +513,7 @@ theme_override_colors/font_outline_color = Color(0.03, 0.08, 0.16, 1)
 theme_override_constants/outline_size = 6
 theme_override_fonts/font = SubResource("SystemFont_hud")
 theme_override_font_sizes/font_size = 40
-text = "FIRST SHOOTER GAME"
+text = "BREACH ZERO"
 horizontal_alignment = 1
 
 [node name="BestLabel" type="Label" parent="OverlayHUD/StartPanel/StartBox" unique_id=139003139]

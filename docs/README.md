@@ -1,4 +1,4 @@
-# First Shooter Game
+# BREACH ZERO
 
 2D uzay çatışması ve yandan görünümlü gemi baskını oyunu. Belirli skor eşiklerinde boss gelir. Boss gemisinin güvertesini temizlediğinde en fazla üç kart arasından bir kalıcı yükseltme seçersin.
 

@@ -12,8 +12,8 @@ const SUPPORTED_LANGUAGES: Array[String] = ["en", "tr"]
 ## Adding a new key keeps all translations side-by-side so none are missed.
 const TRANSLATIONS: Dictionary = {
 	"game_title": {
-		"en": "FIRST SHOOTER GAME",
-		"tr": "FIRST SHOOTER GAME",
+		"en": "BREACH ZERO",
+		"tr": "BREACH ZERO",
 	},
 	"press_to_start": {
 		"en": "PRESS TO START",

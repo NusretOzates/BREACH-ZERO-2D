@@ -37,6 +37,9 @@ const MENU_MUSIC := preload("res://assets/music/space_adventure_bpm140.ogg")
 const EARLY_MUSIC := preload("res://assets/music/brute_force_loop.mp3")
 const BOSS_MUSIC := preload("res://assets/music/empacotatron_loop.ogg")
 const LATE_MUSIC := preload("res://assets/music/fight_looped.wav")
+const BOARDING_MUSIC_PATH := "res://assets/music/boarding_action.ogg"
+const FINAL_BOSS_MUSIC_PATH := "res://assets/music/final_boss_battle.mp3"
+const LOOP_MUSIC_PATH := "res://assets/music/loop_space_theme.ogg"
 const BOSS_SCORE_GAPS: Array[int] = [85, 145, 200, 290, 380]
 const LOOP_BOSS_SCORE_GAP: int = 430
 const DEBUG_BOSS_SCORE_GAPS: Array[int] = [20, 35, 50, 65, 80]
@@ -172,7 +175,20 @@ func _on_start_pressed() -> void:
 	TouchControls.set_mode(TouchControls.Mode.SPACE)
 	spawn_timer.start()
 	pickup_spawn_timer.start()
-	_play_music(EARLY_MUSIC)
+	_play_music(_get_space_wave_music())
+
+
+func _get_space_wave_music() -> AudioStream:
+	var bosses_per_loop := BOSS_SCORE_GAPS.size()
+	var sector := next_boss_index % bosses_per_loop
+	var loop_count := next_boss_index / bosses_per_loop
+	# Sektör 5 (Apex Overlord alanı): Battle Theme A
+	if sector == bosses_per_loop - 1:
+		return load(FINAL_BOSS_MUSIC_PATH) as AudioStream
+	# Loop 2+ normal uzay dalgaları: Boss Battle Theme
+	if loop_count >= 1:
+		return load(LOOP_MUSIC_PATH) as AudioStream
+	return LATE_MUSIC if next_boss_index >= 2 else EARLY_MUSIC
 
 
 func _play_music(track: AudioStream) -> void:
@@ -385,7 +401,11 @@ func _spawn_boss_now() -> void:
 	add_child(boss)
 
 	active_boss = boss
-	_play_music(BOSS_MUSIC)
+	var is_final_boss := (next_boss_index % BOSS_SCORE_GAPS.size()) == (BOSS_SCORE_GAPS.size() - 1)
+	if is_final_boss:
+		_play_music(load(FINAL_BOSS_MUSIC_PATH) as AudioStream)
+	else:
+		_play_music(BOSS_MUSIC)
 	boss_bar_container.visible = true
 	if loop_count > 0:
 		boss_name_label.text = "%s  [LOOP %d]" % [boss.get_boss_name(), loop_count + 1]
@@ -472,7 +492,7 @@ func _finish_boss_defeat(death_position: Vector2, points: int, wreck: Node2D, de
 	_award_defeat_points(points)
 
 	next_boss_index += 1
-	_play_music(LATE_MUSIC if next_boss_index >= 2 else EARLY_MUSIC)
+	_play_music(_get_space_wave_music())
 	next_boss_score = score + _get_boss_score_gap(next_boss_index)
 	_update_spawn_interval()
 
@@ -563,6 +583,11 @@ func _run_boarding_phase(defeated_boss_name: String, defeated_boss_index: int) -
 	add_child(arena)
 	arena.camera.make_current()
 	TouchControls.set_mode(TouchControls.Mode.BOARDING)
+	var is_final_ship := (defeated_boss_index % BOSS_SCORE_GAPS.size()) == (BOSS_SCORE_GAPS.size() - 1)
+	if is_final_ship:
+		_play_music(load(FINAL_BOSS_MUSIC_PATH) as AudioStream)
+	else:
+		_play_music(load(BOARDING_MUSIC_PATH) as AudioStream)
 
 	await _fade_screen(0.0, 0.35)
 	if not is_inside_tree():

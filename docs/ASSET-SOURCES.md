@@ -10,6 +10,9 @@ Dört parça OpenGameArt'tan indirildi. Kaynak sayfalarında hepsi **CC0** olara
 | Erken oyun ve ilk boss zaferinden sonra | Brute Force — vitalezzz | [brute_force_loop.mp3](../assets/music/brute_force_loop.mp3) | [OpenGameArt](https://opengameart.org/content/brute-force) |
 | Boss arenaya girdikten zafer anına kadar | Empacotatron — Fupi | [empacotatron_loop.ogg](../assets/music/empacotatron_loop.ogg) | [OpenGameArt](https://opengameart.org/content/empacotatron) |
 | İkinci boss zaferinden sonra, boss savaşları arasında | Fast fight / battle music — Ville Nousiainen, döngü düzenlemesi XCVG | [fight_looped.wav](../assets/music/fight_looped.wav) | [Döngü sürümü](https://opengameart.org/content/fast-fight-battle-music-looped) · [Orijinal](https://opengameart.org/content/fast-fight-battle-music) |
+| Boss 1–4 gemi içi baskın (Boarding) savaşları | NES Shooter Music (5 Tracks, 3 Jingles) | [boarding_action.ogg](../assets/music/boarding_action.ogg) | [OpenGameArt (CC0)](https://opengameart.org/content/nes-shooter-music-5-tracks-3-jingles) |
+| Sektör 5 (Apex Overlord alanı), son boss savaşı ve taht odası baskını | Battle Theme A — cynicmusic | [final_boss_battle.mp3](../assets/music/final_boss_battle.mp3) | [OpenGameArt (CC0)](https://opengameart.org/content/battle-theme-a) |
+| Loop 2+ uzay dalgaları | Boss Battle Theme — newwby | [loop_space_theme.ogg](../assets/music/loop_space_theme.ogg) | [OpenGameArt (CC0)](https://opengameart.org/content/boss-battle-theme) |
 
 [main.gd](../scripts/main.gd) parça değişimlerini tek bir `MusicPlayer` üzerinden yapıyor. Boss alarmı ayrı bir node'da çalıyor. Boss parçası alarm bittiğinde, normal oyun parçası da boss yenildiğinde devreye giriyor. Müzik **−3 dB** ve seçim ekranında duraklama olsa da çalmaya devam ediyor. Yeni parça eklerken Godot'un **Import** panelinde döngüyü aç ve ana scriptte uygun müzik sabitini değiştir.
 

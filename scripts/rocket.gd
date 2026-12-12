@@ -42,9 +42,16 @@ func _explode(direct_hit: Node2D) -> void:
 			body.take_damage(3)
 
 	if explosion_scene:
-		var explosion := explosion_scene.instantiate()
+		var explosion := explosion_scene.instantiate() as CPUParticles2D
 		explosion.global_position = global_position
-		explosion.scale = Vector2(2.2, 2.2)
+		explosion.scale = Vector2(0.85, 0.85)
+		explosion.amount = 18
+		explosion.lifetime = 0.26
+		explosion.modulate = Color(1.0, 1.0, 1.0, 0.72)
+		var flash := explosion.get_node_or_null("FlashLight") as PointLight2D
+		if flash:
+			flash.energy = 0.75
+			flash.texture_scale = 1.15
 		get_tree().current_scene.add_child.call_deferred(explosion)
 
 	queue_free()

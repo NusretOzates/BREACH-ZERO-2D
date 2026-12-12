@@ -119,7 +119,15 @@ Apply these verified rules during any Godot 4 2D feature implementation, code re
    }
    ```
    Verify exit code `0` and `Failures: 0`.
-3. **Check Web export cleanly (zero `ERROR` / `SCRIPT ERROR`):**
+3. **MANDATORY Visual Screenshot QA & Fast-Forward Automated Playtesting (Never Ship Visual/Combat Changes Blind!):**
+   Whenever changing level layouts, platforms, backgrounds, shaders, lighting, HUD framing, boss VFX, combat feel, or sprite scaling, **always** run real GPU-rendered Godot (without `--headless`) and inspect captured PNGs via `read_file` **before** replying to the user:
+   - **Fast-Forward Real-Time Simulation:** Launch Godot with `--fixed-fps 60 --disable-vsync` so deterministic 60 FPS gameplay runs as fast as the GPU allows (e.g. 40s of live combat simulated in ~6–7s!).
+   - **Frame-Exact Screenshot Capture:** Always wait for `await RenderingServer.frame_post_draw` (never just `process_frame`) before calling `root.get_texture().get_image().save_png(out_path)` so the captured frame is guaranteed freshly drawn.
+   - **Programmatic Input & Playtest Bots:** Drive the real input pipeline via `Input.parse_input_event(...)` (`InputEventKey`, `InputEventMouseButton`, `InputEventScreenTouch` with distinct finger `index` IDs for multi-touch) to actually playtest boss fights, boarding combat, dodge/crit windows, and upgrades end-to-end — capturing screenshots of live combat moments (e.g., laser telegraphs, enemy windups, platform traversal, failure states) and inspecting every PNG with `read_file`.
+   - **Standalone `--script` Gotcha:** Put temporary capture/playtest `extends SceneTree` scripts in scratch (never commit them), and avoid `as CustomClassName` casts inside external `--script` files (use untyped `ResourceLoader.load(path).instantiate()`).
+   - **Visual QA Checklist:** Zero overlapping/stacked platforms, crisp native pixel density (no accidental background zoom-in), clean foreground occlusion seams, unmistakable VFX/telegraphs, readable HUD contrast, and **every single new animation frame (including all `idle` frames!)** inspected over an actual dark in-game background to catch enclosed white background pockets or edge halos.
+   - **Transparent Sprite Generation (`image-generator` / Nano Banana 3):** The built-in `image-generator` subagent uses **Nano Banana 3**, which natively supports **transparent backgrounds (PNG)**, exact hex codes, and font faces. Always prompt `image-generator` for a **transparent background PNG** directly instead of a solid white `#FFFFFF` background (which causes `.jpg` output and enclosed white holes between limbs/weapons); still zero out RGB on `alpha == 0` pixels and visually verify every generated frame on a dark background.
+4. **Check Web export cleanly (zero `ERROR` / `SCRIPT ERROR`):**
    ```powershell
    & "<GODOT_CONSOLE_EXE>" --headless --path . --export-release "Web" "build/web/index.html"
    ```

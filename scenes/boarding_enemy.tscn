@@ -1,4 +1,4 @@
-[gd_scene load_steps=17 format=3]
+[gd_scene load_steps=19 format=3]
 
 [ext_resource type="Script" path="res://scripts/boarding_enemy.gd" id="1_enemy_script"]
 [ext_resource type="Texture2D" path="res://assets/sprites/boarding/trooper_idle.png" id="2_idle"]
@@ -11,6 +11,8 @@
 [ext_resource type="Texture2D" path="res://assets/sprites/boarding/trooper_run6.png" id="9_run6"]
 [ext_resource type="Texture2D" path="res://assets/sprites/boarding/trooper_run7.png" id="10_run7"]
 [ext_resource type="Texture2D" path="res://assets/sprites/boarding/trooper_run8.png" id="11_run8"]
+[ext_resource type="Texture2D" path="res://assets/sprites/boarding/jetpack_hover.png" id="12_jp_hover"]
+[ext_resource type="Texture2D" path="res://assets/sprites/boarding/jetpack_fire.png" id="13_jp_fire"]
 
 [sub_resource type="SpriteFrames" id="SpriteFrames_trooper"]
 animations = [{
@@ -20,6 +22,22 @@ animations = [{
 }],
 "loop": false,
 "name": &"attack",
+"speed": 8.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("12_jp_hover")
+}],
+"loop": true,
+"name": &"jetpack_hover",
+"speed": 5.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("13_jp_fire")
+}],
+"loop": false,
+"name": &"jetpack_fire",
 "speed": 8.0
 }, {
 "frames": [{

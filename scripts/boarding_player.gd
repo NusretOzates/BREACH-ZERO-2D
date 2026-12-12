@@ -1,7 +1,8 @@
 extends CharacterBody2D
 class_name BoardingPlayer
 ## Boss gemisi içindeki 2D side-scroller karakterimiz.
-## Hareket, yerçekimi, zıplama (Coyote Time + Jump Buffer), Ctrl dodge ve kılıç saldırısını yönetir.
+## Hareket, zıplama (Coyote Time + Jump Buffer), Ctrl Dodge, 3 vuruşluk kılıç kombosu
+## ve Arka Vuruş / Dodge Counter CRIT mekaniklerini yönetir.
 
 signal health_changed(current_hp: int, max_hp_value: int)
 signal died
@@ -11,21 +12,25 @@ signal died
 @export var hurt_invincibility_time: float = 0.6
 
 @export_group("Hareket & Zıplama")
-@export var move_speed: float = 290.0
-@export var jump_velocity: float = -700.0
+@export var move_speed: float = 310.0
+@export var jump_velocity: float = -720.0
 @export var gravity: float = 1400.0
 @export var coyote_time: float = 0.10
 @export var jump_buffer_time: float = 0.10
 
 @export_group("Dodge (Ctrl)")
-@export var dodge_speed: float = 660.0
+@export var dodge_speed: float = 680.0
 @export var dodge_duration: float = 0.20
-@export var dodge_cooldown: float = 0.55
+@export var dodge_cooldown: float = 0.52
 
-@export_group("Kılıç Saldırısı")
+@export_group("Kılıç Kombosu")
 @export var attack_damage: int = 2
-@export var attack_duration: float = 0.24
-@export var attack_cooldown: float = 0.30
+@export var finisher_damage: int = 4
+@export var crit_bonus_damage: int = 2
+@export var attack_duration: float = 0.21
+@export var attack_cooldown: float = 0.24
+@export var finisher_cooldown: float = 0.30
+@export var combo_window_time: float = 0.36
 
 var hp: int
 var facing_dir: int = 1 # 1 = sağ, -1 = sol
@@ -42,7 +47,13 @@ var _was_on_floor: bool = true
 
 var _is_attacking: bool = false
 var _attack_timer: float = 0.0
+var _attack_duration_active: float = 0.21
 var _attack_cooldown_timer: float = 0.0
+var _combo_step: int = 0 # 1, 2, 3 (3 = Heavy Finisher)
+var _combo_reset_timer: float = 0.0
+var _post_dodge_crit_timer: float = 0.0
+var _attack_lunge_vx: float = 0.0
+var _base_sword_scale: Vector2 = Vector2.ONE
 var _hit_enemies_this_swing: Array[Node] = []
 
 @onready var visual: Node2D = $Visual
@@ -59,6 +70,7 @@ var _hit_enemies_this_swing: Array[Node] = []
 
 func _ready() -> void:
 	hp = max_hp
+	_base_sword_scale = sword_shape.scale
 	sword_hitbox.body_entered.connect(_on_sword_hitbox_body_entered)
 	health_changed.emit(hp, max_hp)
 
@@ -81,32 +93,31 @@ func _physics_process(delta: float) -> void:
 		else:
 			_jump_buffer_timer = jump_buffer_time
 
-	# Ctrl veya mobil DODGE butonu ile Dodge başlat (saldırıyı da iptal edebilir - dodge cancel!)
+	# Ctrl veya mobil DODGE butonu ile Dodge başlat (3. vuruş toparlanmasını da iptal eder - dodge cancel!)
 	var wants_dodge := Input.is_action_just_pressed("dodge") or TouchControls.consume_boarding_dodge()
 	if wants_dodge and _can_dodge():
 		if _is_attacking:
 			_end_attack()
+		_attack_cooldown_timer = 0.0
 		_start_dodge(input_dir)
 
-	# Sol Tık veya J ile Kılıç Saldırısı (mobilde sadece SLASH butonu veya klavye J tetikler, boş ekrana basınca vurmaz!)
+	# Sol Tık veya J ile 3'lü Kılıç Kombosu
 	var wants_attack := TouchControls.consume_boarding_attack() or Input.is_key_pressed(KEY_J) if TouchControls.is_touch_active() else Input.is_action_just_pressed("attack")
 	if wants_attack and _can_attack():
 		_start_attack()
 
 	if _is_dodging:
+		_attack_lunge_vx = 0.0
 		velocity.x = _dodge_dir * dodge_speed
 		velocity.y = 0.0
 		_spawn_dodge_ghost_tick(delta)
 	else:
-		# Saldırı sırasında hafif yavaşla ama hareket kontrolünü kaybetme
-		var speed_mult := 0.55 if _is_attacking and is_on_floor() else 1.0
-		velocity.x = input_dir * move_speed * speed_mult
+		var speed_mult := 0.58 if _is_attacking and is_on_floor() else 1.0
+		velocity.x = input_dir * move_speed * speed_mult + _attack_lunge_vx
 
-		# Yerçekimi
 		if not is_on_floor():
 			velocity.y += gravity * delta
 
-		# Zıplama (Coyote Time + Jump Buffer)
 		if _jump_buffer_timer > 0.0 and _coyote_timer > 0.0:
 			velocity.y = jump_velocity
 			_jump_buffer_timer = 0.0
@@ -114,7 +125,6 @@ func _physics_process(delta: float) -> void:
 			_apply_squash_stretch(Vector2(0.84, 1.18))
 			_play_sfx(jump_sfx)
 
-		# Variable Jump Height
 		if Input.is_action_just_released("jump") and velocity.y < 0.0:
 			velocity.y *= 0.5
 
@@ -145,6 +155,13 @@ func _update_timers(delta: float) -> void:
 	_dodge_cooldown_timer = maxf(0.0, _dodge_cooldown_timer - delta)
 	_attack_cooldown_timer = maxf(0.0, _attack_cooldown_timer - delta)
 	_hurt_invuln_timer = maxf(0.0, _hurt_invuln_timer - delta)
+	_post_dodge_crit_timer = maxf(0.0, _post_dodge_crit_timer - delta)
+	_attack_lunge_vx = move_toward(_attack_lunge_vx, 0.0, 1250.0 * delta)
+
+	if not _is_attacking and _combo_reset_timer > 0.0:
+		_combo_reset_timer -= delta
+		if _combo_reset_timer <= 0.0:
+			_combo_step = 0
 
 	if _is_dodging:
 		_dodge_timer -= delta
@@ -153,8 +170,7 @@ func _update_timers(delta: float) -> void:
 
 	if _is_attacking:
 		_attack_timer -= delta
-		# Hitbox yalnızca savurma (frame 1) anında aktif olsun
-		var slash_active := _attack_timer <= (attack_duration * 0.65) and _attack_timer > 0.02
+		var slash_active := _attack_timer <= (_attack_duration_active * 0.68) and _attack_timer > 0.02
 		sword_hitbox.monitoring = slash_active
 		if _attack_timer <= 0.0:
 			_end_attack()
@@ -169,18 +185,45 @@ func _can_attack() -> bool:
 
 
 func _start_attack() -> void:
+	if _combo_reset_timer > 0.0 and _combo_step > 0 and _combo_step < 3:
+		_combo_step += 1
+	else:
+		_combo_step = 1
+
+	var is_finisher := (_combo_step == 3)
 	_is_attacking = true
-	_attack_timer = attack_duration
-	_attack_cooldown_timer = attack_cooldown
+	_attack_duration_active = attack_duration * (1.28 if is_finisher else 1.0)
+	_attack_timer = _attack_duration_active
+	_attack_cooldown_timer = finisher_cooldown if is_finisher else attack_cooldown
+	_combo_reset_timer = 0.0 if is_finisher else combo_window_time
 	_hit_enemies_this_swing.clear()
-	anim_sprite.play("attack")
-	_apply_squash_stretch(Vector2(1.12, 0.92))
-	_play_sfx(sword_slash_sfx)
+
+	# 3. vuruşta menzil ve vuruculuk artar
+	sword_shape.scale = _base_sword_scale * (Vector2(1.36, 1.24) if is_finisher else Vector2.ONE)
+
+	if _combo_step == 1:
+		anim_sprite.play("attack")
+		_apply_squash_stretch(Vector2(1.12, 0.92))
+		sword_slash_sfx.pitch_scale = randf_range(0.94, 1.02)
+	elif _combo_step == 2:
+		anim_sprite.play("attack2")
+		_apply_squash_stretch(Vector2(0.94, 1.14))
+		sword_slash_sfx.pitch_scale = randf_range(1.10, 1.20)
+	else:
+		anim_sprite.play("attack3")
+		_apply_squash_stretch(Vector2(1.24, 0.88))
+		sword_slash_sfx.pitch_scale = randf_range(0.74, 0.82)
+		# Ağır bitirici belirgin ileri atılım hissi verir
+		_attack_lunge_vx = float(facing_dir) * 260.0
+
+	sword_slash_sfx.play()
 
 
 func _end_attack() -> void:
 	_is_attacking = false
+	_attack_lunge_vx = 0.0
 	sword_hitbox.monitoring = false
+	sword_shape.scale = _base_sword_scale
 	_hit_enemies_this_swing.clear()
 
 
@@ -189,8 +232,41 @@ func _on_sword_hitbox_body_entered(body: Node) -> void:
 		return
 	if body.has_method("take_damage"):
 		_hit_enemies_this_swing.append(body)
-		body.take_damage(attack_damage, float(facing_dir))
-		_play_sfx(hit_sfx)
+		var is_finisher := (_combo_step == 3)
+		var dmg := finisher_damage if is_finisher else attack_damage
+
+		# Arka Vuruş (Backstab) veya Dodge Counter CRIT kontrolü
+		var is_backstab := ("facing_dir" in body and int(body.facing_dir) == facing_dir)
+		var is_dodge_counter := _post_dodge_crit_timer > 0.0
+		var is_crit := is_backstab or is_dodge_counter
+		if is_crit:
+			dmg += crit_bonus_damage
+			_post_dodge_crit_timer = 0.0
+			_spawn_crit_popup.call_deferred((body as Node2D).global_position + Vector2(0.0, -108.0))
+
+		body.take_damage(dmg, float(facing_dir), is_finisher or is_crit)
+		hit_sfx.pitch_scale = randf_range(1.22, 1.34) if is_crit else randf_range(0.90, 1.06)
+		hit_sfx.play()
+
+
+func _spawn_crit_popup(world_pos: Vector2) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var lbl := Label.new()
+	lbl.text = "CRIT!"
+	lbl.global_position = world_pos - Vector2(36.0, 14.0)
+	lbl.z_index = 15
+	lbl.add_theme_font_size_override("font_size", 22)
+	lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.25, 1.0))
+	lbl.add_theme_color_override("font_outline_color", Color(0.14, 0.04, 0.0, 1.0))
+	lbl.add_theme_constant_override("outline_size", 5)
+	parent.add_child(lbl)
+
+	var tw := lbl.create_tween().set_parallel(true)
+	tw.tween_property(lbl, "position:y", lbl.position.y - 34.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lbl, "modulate:a", 0.0, 0.45).set_delay(0.15)
+	tw.chain().tween_callback(lbl.queue_free)
 
 
 func _start_dodge(input_dir: float) -> void:
@@ -207,6 +283,7 @@ func _start_dodge(input_dir: float) -> void:
 
 func _end_dodge() -> void:
 	_is_dodging = false
+	_post_dodge_crit_timer = 0.72
 	velocity.x *= 0.4
 
 
@@ -238,8 +315,8 @@ func _update_visuals(delta: float, input_dir: float) -> void:
 	visual.scale = visual.scale.lerp(Vector2.ONE, minf(1.0, delta * 14.0))
 
 	if sword_light:
-		var target_energy := 2.4 if _is_attacking else (1.55 if _is_dodging else 1.0)
-		var target_scale := 2.8 if _is_attacking else (2.3 if _is_dodging else 2.0)
+		var target_energy := (3.1 if _combo_step == 3 else 2.4) if _is_attacking else (1.55 if _is_dodging else 1.0)
+		var target_scale := (3.4 if _combo_step == 3 else 2.8) if _is_attacking else (2.3 if _is_dodging else 2.0)
 		var blend := minf(1.0, delta * 14.0)
 		sword_light.energy = lerpf(sword_light.energy, target_energy, blend)
 		sword_light.texture_scale = lerpf(sword_light.texture_scale, target_scale, blend)
@@ -249,10 +326,12 @@ func _update_visuals(delta: float, input_dir: float) -> void:
 		if anim_sprite.animation != "dodge":
 			anim_sprite.play("dodge")
 	elif _is_attacking:
-		anim_sprite.modulate = Color.WHITE
+		anim_sprite.modulate = Color(1.25, 1.15, 0.85, 1.0) if _combo_step == 3 else Color.WHITE
 	else:
 		if _hurt_invuln_timer > 0.0:
 			anim_sprite.modulate = Color(1.0, 0.5, 0.5, 0.75)
+		elif _post_dodge_crit_timer > 0.0:
+			anim_sprite.modulate = Color(1.15, 1.12, 0.92, 1.0)
 		else:
 			anim_sprite.modulate = Color.WHITE
 

@@ -13,15 +13,55 @@ signal health_changed(new_hp: int)
 @export var explosion_scene: PackedScene
 @export var dash_speed: float = 1000.0
 
-# Each row pairs a firing pattern with the stats for the same ship.
+# Each row pairs a distinct weapon evolution with stats for the ship tier:
+# Tier 0: Single cyan laser (1 dmg)
+# Tier 1: Twin parallel lasers (2 x 1 dmg)
+# Tier 2: Overcharged Plasma — golden-amber high-energy bolts (2 x 2 dmg)
+# Tier 3: + Autonomous Wingman Drone (fires aimed bolts every 0.90s)
+# Tier 4: + Periodic EMP Pulse Wave (expanding ring dealing 1 AoE dmg every 3.2s)
+# Tier 5: Apex Overdrive — Triple magenta-gold plasma + faster Drone + stronger EMP (2 dmg)
 const SHIP_TIERS: Array[Dictionary] = [
-	{"angles": [0.0], "barrel_offset": 0.0, "speed_bonus": 0.0, "shot_interval": 1.0, "dash_cooldown": 1.0},
-	{"angles": [0.0], "barrel_offset": 7.0, "speed_bonus": 0.0, "shot_interval": 1.0, "dash_cooldown": 1.0},
-	{"angles": [-10.0, 0.0, 10.0], "barrel_offset": 0.0, "speed_bonus": 20.0, "shot_interval": 0.88, "dash_cooldown": 1.0},
-	{"angles": [-10.0, 0.0, 10.0], "barrel_offset": 0.0, "speed_bonus": 50.0, "shot_interval": 0.85, "dash_cooldown": 0.75},
-	{"angles": [-13.0, -4.5, 4.5, 13.0], "barrel_offset": 0.0, "speed_bonus": 70.0, "shot_interval": 0.78, "dash_cooldown": 0.65},
-	{"angles": [-16.0, -8.0, 0.0, 8.0, 16.0], "barrel_offset": 0.0, "speed_bonus": 90.0, "shot_interval": 0.70, "dash_cooldown": 0.55},
+	{
+		"angles": [0.0], "barrel_offset": 0.0, "damage": 1,
+		"bullet_color": Color.WHITE, "bullet_scale": 1.0,
+		"speed_bonus": 0.0, "shot_interval": 1.0, "dash_cooldown": 1.0,
+		"drone_interval": 0.0, "emp_interval": 0.0, "emp_radius": 0.0, "emp_damage": 0,
+	},
+	{
+		"angles": [0.0], "barrel_offset": 7.0, "damage": 1,
+		"bullet_color": Color.WHITE, "bullet_scale": 1.0,
+		"speed_bonus": 15.0, "shot_interval": 0.96, "dash_cooldown": 0.95,
+		"drone_interval": 0.0, "emp_interval": 0.0, "emp_radius": 0.0, "emp_damage": 0,
+	},
+	{
+		"angles": [0.0], "barrel_offset": 7.5, "damage": 2,
+		"bullet_color": Color(1.0, 0.62, 0.12, 1.0), "bullet_scale": 1.18,
+		"speed_bonus": 30.0, "shot_interval": 0.94, "dash_cooldown": 0.88,
+		"drone_interval": 0.0, "emp_interval": 0.0, "emp_radius": 0.0, "emp_damage": 0,
+	},
+	{
+		"angles": [0.0], "barrel_offset": 7.5, "damage": 2,
+		"bullet_color": Color(1.0, 0.52, 0.10, 1.0), "bullet_scale": 1.18,
+		"speed_bonus": 48.0, "shot_interval": 0.90, "dash_cooldown": 0.78,
+		"drone_interval": 0.90, "emp_interval": 0.0, "emp_radius": 0.0, "emp_damage": 0,
+	},
+	{
+		"angles": [0.0], "barrel_offset": 8.0, "damage": 2,
+		"bullet_color": Color(0.95, 0.25, 1.0, 1.0), "bullet_scale": 1.22,
+		"speed_bonus": 65.0, "shot_interval": 0.86, "dash_cooldown": 0.70,
+		"drone_interval": 0.80, "emp_interval": 3.2, "emp_radius": 235.0, "emp_damage": 1,
+	},
+	{
+		"angles": [-10.0, 0.0, 10.0], "barrel_offset": 0.0, "damage": 2,
+		"bullet_color": Color(1.0, 0.22, 0.85, 1.0), "bullet_scale": 1.24,
+		"speed_bonus": 85.0, "shot_interval": 0.82, "dash_cooldown": 0.62,
+		"drone_interval": 0.65, "emp_interval": 2.8, "emp_radius": 270.0, "emp_damage": 2,
+	},
 ]
+
+const MAX_OVERCLOCK_STACKS: int = 3
+const MIN_SHOOT_COOLDOWN: float = 0.085
+const MIN_RAPID_FIRE_COOLDOWN: float = 0.055
 
 var is_dashing: bool = false
 var dash_direction: Vector2 = Vector2.ZERO
@@ -43,6 +83,10 @@ var overclock_fire_mult: float = 1.0
 var overclock_speed_mult: float = 1.0
 var nano_repair_active: bool = false
 var _nano_kill_counter: int = 0
+var _drone_node: Node2D = null
+var _drone_angle: float = 0.0
+var _drone_fire_timer: float = 0.0
+var _emp_pulse_timer: float = 0.0
 
 @onready var ship_tiers: Array[Node2D] = [
 	$ShipVisual/Tier1,
@@ -121,12 +165,16 @@ func _physics_process(_delta: float) -> void:
 	if wants_shoot and shoot_timer.is_stopped():
 		_shoot()
 
+	# 4. Update autonomous Wingman Drone & periodic EMP Pulse Wave (Tier 3+)
+	_update_wingman_drone(_delta)
+	_update_emp_pulse(_delta)
+
 
 func _find_nearest_enemy() -> Node2D:
 	var best: Node2D = null
 	var best_dist_sq := INF
 	for node in get_tree().get_nodes_in_group("enemies"):
-		if not is_instance_valid(node) or not (node is Node2D):
+		if not is_instance_valid(node) or node.is_queued_for_deletion() or not (node is Node2D):
 			continue
 		var enemy := node as Node2D
 		var d2 := global_position.distance_squared_to(enemy.global_position)
@@ -167,6 +215,8 @@ func set_space_active(active: bool) -> void:
 		dash_timer.stop()
 		scale = Vector2.ONE
 		velocity = Vector2.ZERO
+	if is_instance_valid(_drone_node):
+		_drone_node.visible = active and float(SHIP_TIERS[current_tier]["drone_interval"]) > 0.0
 	body_collision.set_deferred("disabled", not active)
 	hitbox.set_deferred("monitoring", active)
 	hitbox.set_deferred("monitorable", active)
@@ -196,14 +246,17 @@ func _shoot() -> void:
 			aim_dir = delta_mouse.normalized()
 	var tier := SHIP_TIERS[current_tier]
 	var barrel_offset: float = tier["barrel_offset"]
+	var dmg: int = int(tier["damage"])
+	var tint: Color = tier["bullet_color"]
+	var b_scale: float = float(tier["bullet_scale"])
 	if barrel_offset > 0.0:
 		var offset := aim_dir.orthogonal() * barrel_offset
-		_spawn_projectile(projectile_scene, muzzle.global_position + offset, aim_dir)
-		_spawn_projectile(projectile_scene, muzzle.global_position - offset, aim_dir)
+		_spawn_projectile(projectile_scene, muzzle.global_position + offset, aim_dir, dmg, tint, b_scale)
+		_spawn_projectile(projectile_scene, muzzle.global_position - offset, aim_dir, dmg, tint, b_scale)
 	else:
 		for angle: float in tier["angles"]:
 			var direction := aim_dir.rotated(deg_to_rad(angle))
-			_spawn_projectile(projectile_scene, muzzle.global_position, direction)
+			_spawn_projectile(projectile_scene, muzzle.global_position, direction, dmg, tint, b_scale)
 
 	shoot_timer.start()
 	if use_rocket:
@@ -214,7 +267,14 @@ func _shoot() -> void:
 		shoot_sfx.play()
 
 
-func _spawn_projectile(projectile_scene: PackedScene, spawn_pos: Vector2, dir: Vector2) -> void:
+func _spawn_projectile(
+	projectile_scene: PackedScene,
+	spawn_pos: Vector2,
+	dir: Vector2,
+	dmg: int = 1,
+	tint: Color = Color.WHITE,
+	b_scale: float = 1.0
+) -> void:
 	var projectile := projectile_scene.instantiate()
 	projectile.global_position = spawn_pos
 	projectile.direction = dir
@@ -222,7 +282,11 @@ func _spawn_projectile(projectile_scene: PackedScene, spawn_pos: Vector2, dir: V
 	projectile.speed *= overclock_speed_mult
 
 	if not rapid_fire_timer.is_stopped():
-		projectile.speed *= 1.6
+		projectile.speed *= 1.35
+	if "damage" in projectile:
+		projectile.damage = dmg
+	if projectile.has_method("configure_visual"):
+		projectile.configure_visual(tint, b_scale)
 	if "pierce_left" in projectile:
 		projectile.pierce_left = bonus_pierce
 	if "ricochet_left" in projectile:
@@ -238,7 +302,7 @@ func _on_hitbox_body_entered(body: Node2D) -> void:
 
 
 func _check_overlapping_hazards() -> void:
-	if not visible or hp <= 0 or is_dashing or not invincibility_timer.is_stopped():
+	if not visible or hp <= 0 or is_dashing or not invincibility_timer.is_stopped() or not hitbox.monitoring:
 		return
 	for body in hitbox.get_overlapping_bodies():
 		if is_instance_valid(body) and not body.is_queued_for_deletion() and body.is_in_group("enemies"):
@@ -333,28 +397,142 @@ func _apply_ship_tier_stats(new_tier: int) -> void:
 	_update_shoot_cooldown()
 	dash_cooldown_timer.wait_time = _initial_dash_cooldown * tier["dash_cooldown"]
 	speed = _initial_speed + tier["speed_bonus"]
+	_sync_tier_systems()
+
+
+func _sync_tier_systems() -> void:
+	var tier := SHIP_TIERS[current_tier]
+	var has_drone := float(tier["drone_interval"]) > 0.0
+	if has_drone and _drone_node == null:
+		_drone_node = _create_wingman_drone_visual()
+		add_child(_drone_node)
+		_drone_node.global_position = global_position + Vector2(cos(_drone_angle), sin(_drone_angle)) * 46.0
+		_drone_fire_timer = 0.35
+	if is_instance_valid(_drone_node):
+		_drone_node.visible = visible and has_drone
+	if float(tier["emp_interval"]) > 0.0 and _emp_pulse_timer <= 0.0:
+		_emp_pulse_timer = 1.2
+
+
+func _create_wingman_drone_visual() -> Node2D:
+	var drone := Node2D.new()
+	drone.name = "WingmanDrone"
+	drone.top_level = true
+	drone.z_index = 4
+
+	var hull := Polygon2D.new()
+	hull.polygon = PackedVector2Array([
+		Vector2(11, 0), Vector2(-6, -8), Vector2(-3, 0), Vector2(-6, 8)
+	])
+	hull.color = Color(0.28, 0.94, 1.0, 1.0)
+	drone.add_child(hull)
+
+	var core := Polygon2D.new()
+	core.polygon = PackedVector2Array([
+		Vector2(4, 0), Vector2(-2, -3.5), Vector2(-2, 3.5)
+	])
+	core.color = Color(1.0, 0.92, 0.45, 1.0)
+	drone.add_child(core)
+
+	var ring := Line2D.new()
+	ring.closed = true
+	ring.width = 1.6
+	ring.default_color = Color(0.45, 0.96, 1.0, 0.55)
+	var pts := PackedVector2Array()
+	for i in range(16):
+		var a := TAU * float(i) / 16.0
+		pts.append(Vector2(cos(a), sin(a)) * 13.0)
+	ring.points = pts
+	drone.add_child(ring)
+	return drone
+
+
+func _update_wingman_drone(delta: float) -> void:
+	var interval := float(SHIP_TIERS[current_tier]["drone_interval"])
+	if interval <= 0.0 or not is_instance_valid(_drone_node):
+		return
+	_drone_angle = fposmod(_drone_angle + delta * 2.4, TAU)
+	var orbit_world := global_position + Vector2(cos(_drone_angle), sin(_drone_angle)) * 46.0
+	_drone_node.global_position = orbit_world
+
+	var nearest := _find_nearest_enemy()
+	if nearest != null:
+		_drone_node.look_at(nearest.global_position)
+		_drone_fire_timer -= delta
+		if _drone_fire_timer <= 0.0 and bullet_scene != null:
+			_drone_fire_timer = interval
+			var aim := (nearest.global_position - _drone_node.global_position).normalized()
+			_spawn_projectile(
+				bullet_scene,
+				_drone_node.global_position + aim * 12.0,
+				aim,
+				int(SHIP_TIERS[current_tier]["damage"]),
+				Color(0.35, 1.45, 1.55, 1.0),
+				0.82
+			)
+	else:
+		_drone_node.global_rotation = _drone_angle + PI * 0.5
+
+
+func _update_emp_pulse(delta: float) -> void:
+	var tier := SHIP_TIERS[current_tier]
+	var interval := float(tier["emp_interval"])
+	if interval <= 0.0:
+		return
+	_emp_pulse_timer -= delta
+	if _emp_pulse_timer > 0.0:
+		return
+	_emp_pulse_timer = interval
+	var radius := float(tier["emp_radius"])
+	var dmg := int(tier["emp_damage"])
+	_spawn_evolution_ring(Color(0.35, 0.95, 1.0, 0.85), 14.0, radius, 0.42)
+	_spawn_evolution_ring(Color(0.72, 0.55, 1.0, 0.55), 8.0, radius * 0.85, 0.36)
+
+	var targets: Array[Node2D] = []
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if is_instance_valid(e) and not e.is_queued_for_deletion() and e is Node2D:
+			if global_position.distance_to((e as Node2D).global_position) <= radius:
+				targets.append(e as Node2D)
+	for enemy in targets:
+		if is_instance_valid(enemy) and not enemy.is_queued_for_deletion() and enemy.has_method("take_damage"):
+			enemy.take_damage(dmg)
 
 
 func _spawn_evolution_ring(ring_color: Color, start_radius: float, end_radius: float, duration: float) -> void:
-	var ring := Line2D.new()
-	ring.closed = true
-	ring.width = 4.0
-	ring.default_color = ring_color
-	ring.z_index = 5
-	var segments := 36
-	var pts := PackedVector2Array()
-	for i in range(segments):
-		var a := TAU * float(i) / float(segments)
-		pts.append(Vector2(cos(a), sin(a)))
-	ring.points = pts
-	ring.scale = Vector2.ONE * start_radius
-	add_child(ring)
+	# Line2D.scale yerine draw_arc + top_level ile çiz -> yarıçap 270px olsa veya gemi dash yaparken esnese bile daire keskin kalır!
+	var fx := Node2D.new()
+	fx.top_level = true
+	fx.global_position = global_position
+	fx.z_index = 5
+	fx.set_meta("r", start_radius)
+	fx.set_meta("w", 5.0)
+	fx.set_meta("a", ring_color.a)
+	fx.draw.connect(func() -> void:
+		var r: float = float(fx.get_meta("r"))
+		var w: float = float(fx.get_meta("w"))
+		var a: float = float(fx.get_meta("a"))
+		var outer := Color(ring_color.r, ring_color.g, ring_color.b, a * 0.35)
+		var core := Color(ring_color.r, ring_color.g, ring_color.b, a)
+		fx.draw_arc(Vector2.ZERO, r, 0.0, TAU, 56, outer, w * 2.6, true)
+		fx.draw_arc(Vector2.ZERO, r, 0.0, TAU, 56, core, w, true)
+	)
+	add_child(fx)
 
-	var tw := ring.create_tween().set_parallel(true)
-	tw.tween_property(ring, "scale", Vector2.ONE * end_radius, duration).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-	tw.tween_property(ring, "width", 0.6, duration)
-	tw.tween_property(ring, "modulate:a", 0.0, duration).set_ease(Tween.EASE_IN)
-	tw.chain().tween_callback(ring.queue_free)
+	var tw := fx.create_tween().set_parallel(true)
+	tw.tween_method(func(val: float) -> void:
+		if is_instance_valid(fx):
+			fx.set_meta("r", val)
+			fx.queue_redraw()
+	, start_radius, end_radius, duration).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.tween_method(func(val: float) -> void:
+		if is_instance_valid(fx):
+			fx.set_meta("w", val)
+	, 5.5, 1.2, duration)
+	tw.tween_method(func(val: float) -> void:
+		if is_instance_valid(fx):
+			fx.set_meta("a", val)
+	, ring_color.a, 0.0, duration).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(fx.queue_free)
 
 
 func _spawn_evolution_burst() -> void:
@@ -391,9 +569,9 @@ func apply_upgrade(upgrade_id: String) -> void:
 		"rocket_core":
 			rocket_chance = minf(rocket_chance + 0.20, 0.80)
 		"overclock":
-			overclock_stacks += 1
-			overclock_fire_mult /= 1.20
-			overclock_speed_mult = minf(overclock_speed_mult * 1.15, 2.0)
+			overclock_stacks = mini(overclock_stacks + 1, MAX_OVERCLOCK_STACKS)
+			overclock_fire_mult = 1.0 / (1.0 + float(overclock_stacks) * 0.12)
+			overclock_speed_mult = minf(1.0 + float(overclock_stacks) * 0.10, 1.45)
 			_update_shoot_cooldown()
 		"nano_repair":
 			hp += 2
@@ -403,8 +581,11 @@ func apply_upgrade(upgrade_id: String) -> void:
 
 func _update_shoot_cooldown() -> void:
 	var tier_interval: float = SHIP_TIERS[current_tier]["shot_interval"]
-	var rapid_fire_multiplier := 1.0 if rapid_fire_timer.is_stopped() else 0.45
-	shoot_timer.wait_time = _initial_shoot_wait_time * tier_interval * overclock_fire_mult * rapid_fire_multiplier
+	var rapid_active := not rapid_fire_timer.is_stopped()
+	var rapid_fire_multiplier := 0.68 if rapid_active else 1.0
+	var min_floor := MIN_RAPID_FIRE_COOLDOWN if rapid_active else MIN_SHOOT_COOLDOWN
+	var computed := _initial_shoot_wait_time * tier_interval * overclock_fire_mult * rapid_fire_multiplier
+	shoot_timer.wait_time = maxf(computed, min_floor)
 
 
 func on_enemy_killed() -> void:

@@ -1,4 +1,4 @@
-[gd_scene load_steps=4 format=3 uid="uid://bipswfstkt4pt"]
+[gd_scene format=3 uid="uid://bipswfstkt4pt"]
 
 [ext_resource type="Script" uid="uid://dbb7g5trp218" path="res://scripts/explosion.gd" id="1_q7epf"]
 
@@ -17,7 +17,7 @@ fill_to = Vector2(0.5, 0)
 [node name="Explosion" type="CPUParticles2D" unique_id=1405203099]
 emitting = false
 amount = 45
-lifetime = 1.04
+lifetime = 0.42
 one_shot = true
 explosiveness = 1.0
 spread = 180.0
@@ -29,7 +29,7 @@ scale_amount_max = 6.0
 color = Color(0.59995043, 0.23675933, 0.17031404, 1)
 script = ExtResource("1_q7epf")
 
-[node name="FlashLight" type="PointLight2D" parent="."]
+[node name="FlashLight" type="PointLight2D" parent="." unique_id=910753934]
 color = Color(1, 0.52, 0.18, 1)
 energy = 2.2
 texture = SubResource("GradientTexture2D_flash")

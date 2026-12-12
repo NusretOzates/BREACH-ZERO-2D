@@ -1,4 +1,4 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=21 format=3]
 
 [ext_resource type="Script" path="res://scripts/boarding_player.gd" id="1_player_script"]
 [ext_resource type="Texture2D" path="res://assets/sprites/boarding/hero_idle.png" id="2_idle"]
@@ -15,6 +15,11 @@
 [ext_resource type="AudioStream" path="res://assets/sfx/dodge.wav" id="13_sfx_dodge"]
 [ext_resource type="AudioStream" path="res://assets/sfx/land.wav" id="14_sfx_land"]
 [ext_resource type="AudioStream" path="res://assets/sfx/sword_hit.wav" id="15_sfx_hit"]
+[ext_resource type="Texture2D" path="res://assets/sprites/boarding/hero_idle2.png" id="16_idle2"]
+[ext_resource type="Texture2D" path="res://assets/sprites/boarding/hero_idle3.png" id="17_idle3"]
+[ext_resource type="Texture2D" path="res://assets/sprites/boarding/hero_idle4.png" id="18_idle4"]
+[ext_resource type="Texture2D" path="res://assets/sprites/boarding/hero_combo2.png" id="19_combo2"]
+[ext_resource type="Texture2D" path="res://assets/sprites/boarding/hero_combo3.png" id="20_combo3"]
 
 [sub_resource type="SpriteFrames" id="SpriteFrames_hero"]
 animations = [{
@@ -30,6 +35,28 @@ animations = [{
 "speed": 11.0
 }, {
 "frames": [{
+"duration": 0.7,
+"texture": ExtResource("7_atk1")
+}, {
+"duration": 1.8,
+"texture": ExtResource("19_combo2")
+}],
+"loop": false,
+"name": &"attack2",
+"speed": 12.0
+}, {
+"frames": [{
+"duration": 0.9,
+"texture": ExtResource("7_atk1")
+}, {
+"duration": 2.4,
+"texture": ExtResource("20_combo3")
+}],
+"loop": false,
+"name": &"attack3",
+"speed": 10.0
+}, {
+"frames": [{
 "duration": 1.0,
 "texture": ExtResource("6_dodge")
 }],
@@ -38,8 +65,20 @@ animations = [{
 "speed": 5.0
 }, {
 "frames": [{
-"duration": 1.0,
+"duration": 1.3,
 "texture": ExtResource("2_idle")
+}, {
+"duration": 1.1,
+"texture": ExtResource("16_idle2")
+}, {
+"duration": 1.2,
+"texture": ExtResource("17_idle3")
+}, {
+"duration": 1.1,
+"texture": ExtResource("18_idle4")
+}, {
+"duration": 1.0,
+"texture": ExtResource("16_idle2")
 }],
 "loop": true,
 "name": &"idle",

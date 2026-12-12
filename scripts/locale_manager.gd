@@ -220,8 +220,8 @@ const TRANSLATIONS: Dictionary = {
 		"tr": "HIZ AŞIRTMA",
 	},
 	"upg_overclock_desc": {
-		"en": "+20% fire rate &\n+15% bullet speed",
-		"tr": "Atış hızı +%20 &\nmermi hızı +%15",
+		"en": "+12% fire rate &\n+10% bullet speed (Max 3)",
+		"tr": "Atış hızı +%12 &\nmermi hızı +%10 (Maks 3)",
 	},
 	"upg_nano_repair_title": {
 		"en": "NANO REPAIR",

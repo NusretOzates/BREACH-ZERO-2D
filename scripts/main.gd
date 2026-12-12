@@ -446,10 +446,125 @@ func _on_boss_defeated(death_position: Vector2, points: int) -> void:
 
 
 func _free_pending_wreck(wreck: Node2D) -> void:
-	if is_instance_valid(wreck) and not wreck.is_inside_tree():
-		wreck.free()
+	if is_instance_valid(wreck):
+		if wreck.is_inside_tree():
+			wreck.queue_free()
+		else:
+			wreck.free()
 	if _pending_wreck == wreck:
 		_pending_wreck = null
+
+
+func _spawn_docking_fx(target_pos: Vector2) -> Node2D:
+	var fx := Node2D.new()
+	fx.name = "DockingFX"
+	fx.global_position = target_pos
+	fx.z_index = 5
+	fx.set_meta("r", 64.0)
+	fx.set_meta("a", 0.85)
+	fx.draw.connect(func() -> void:
+		var r: float = float(fx.get_meta("r"))
+		var a: float = float(fx.get_meta("a"))
+		fx.draw_arc(Vector2.ZERO, r, 0.0, TAU, 48, Color(0.28, 0.92, 1.0, a * 0.35), 7.0, true)
+		fx.draw_arc(Vector2.ZERO, r, 0.0, TAU, 48, Color(0.55, 0.98, 1.0, a), 2.5, true)
+	)
+
+	# Hasarlı boss gövdesinden çıkan hafif kıvılcımlar (sızma öncesi devre dışı gemi hissi)
+	var sparks := CPUParticles2D.new()
+	sparks.emitting = true
+	sparks.amount = 16
+	sparks.lifetime = 0.45
+	sparks.spread = 180.0
+	sparks.gravity = Vector2.ZERO
+	sparks.initial_velocity_min = 24.0
+	sparks.initial_velocity_max = 75.0
+	sparks.scale_amount_min = 2.0
+	sparks.scale_amount_max = 4.0
+	sparks.color = Color(1.0, 0.65, 0.25, 0.9)
+	fx.add_child(sparks)
+	add_child(fx)
+
+	var ring_tw := fx.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_STOP).set_loops()
+	ring_tw.tween_method(func(val: float) -> void:
+		if is_instance_valid(fx):
+			fx.set_meta("r", val)
+			fx.queue_redraw()
+	, 72.0, 42.0, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	ring_tw.tween_method(func(val: float) -> void:
+		if is_instance_valid(fx):
+			fx.set_meta("r", val)
+			fx.queue_redraw()
+	, 42.0, 68.0, 0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	return fx
+
+
+func _play_boarding_approach(death_position: Vector2, wreck: Node2D) -> Vector2:
+	_boarding_transition_active = true
+	var final_pos := death_position
+
+	# Devre dışı kalan boss gövdesini uzayda görünür tut — boş ekran beklemesi yok!
+	var docking_fx: Node2D = null
+	if is_instance_valid(wreck):
+		var saved_xform := wreck.transform
+		if wreck.get_parent() == null:
+			add_child(wreck)
+		wreck.global_transform = saved_xform
+		wreck.modulate = Color(0.80, 0.74, 0.78, 1.0)
+		docking_fx = _spawn_docking_fx(death_position)
+		camera.shake(8.0)
+		if is_instance_valid(explosion_sfx):
+			explosion_sfx.pitch_scale = 0.88
+			explosion_sfx.play()
+
+	var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_STOP).set_parallel(true)
+
+	if is_instance_valid(player):
+		player.set_physics_process(false)
+		player.is_dashing = false
+		player.dash_timer.stop()
+		player.scale = Vector2.ONE
+		player.modulate = Color.WHITE
+		player.body_collision.set_deferred("disabled", true)
+		player.hitbox.set_deferred("monitoring", false)
+
+		var view_size := get_viewport_rect().size
+		var from_boss := player.global_position - death_position
+		var approach_dir := from_boss.normalized() if from_boss.length_squared() > 16.0 else Vector2.LEFT
+		var dock_pos := (death_position + approach_dir * 72.0).clamp(Vector2(36.0, 36.0), view_size - Vector2(36.0, 36.0))
+		var target_rot := (death_position - dock_pos).angle()
+		var smooth_rot := player.rotation + angle_difference(player.rotation, target_rot)
+
+		tw.tween_property(player, "rotation", smooth_rot, 0.48).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(player, "global_position", dock_pos, 1.18).set_delay(0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		if is_instance_valid(player._drone_node) and player._drone_node.visible:
+			var drone_dock := dock_pos + approach_dir.orthogonal() * 34.0
+			tw.tween_property(player._drone_node, "global_position", drone_dock, 1.15).set_delay(0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+
+		if is_instance_valid(wreck):
+			var drift_pos := (death_position - approach_dir * 14.0).clamp(Vector2(56.0, 56.0), view_size - Vector2(56.0, 56.0))
+			final_pos = drift_pos
+			tw.tween_property(wreck, "global_position", drift_pos, 1.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+			tw.tween_property(wreck, "rotation", wreck.rotation + 0.12, 1.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+			if is_instance_valid(docking_fx):
+				tw.tween_property(docking_fx, "global_position", drift_pos, 1.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+	# Gemi boss gövdesine tamamen yanaşıp kenetlendikten sonra ekran yumuşakça kararır
+	if is_instance_valid(transition_fade):
+		tw.tween_property(transition_fade, "color:a", 1.0, 0.48).set_delay(1.42).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	else:
+		tw.tween_interval(1.9)
+
+	await tw.finished
+
+	if is_instance_valid(docking_fx):
+		docking_fx.queue_free()
+	if is_instance_valid(wreck) and wreck.get_parent() == self:
+		var final_xform := wreck.global_transform
+		remove_child(wreck)
+		wreck.modulate = Color.WHITE
+		wreck.transform = final_xform
+		final_pos = final_xform.origin
+	return final_pos
 
 
 func _finish_boss_defeat(death_position: Vector2, points: int, wreck: Node2D, defeated_boss_name: String, defeated_boss_index: int) -> void:
@@ -459,7 +574,7 @@ func _finish_boss_defeat(death_position: Vector2, points: int, wreck: Node2D, de
 		_boss_defeat_pending = false
 		return
 
-	# 1. Kısa "Gemiye Sızılıyor" bildirimi göster ve uzay sahnesini dondur
+	# 1. Devre dışı kalan boss'a doğru yumuşak sızma/kenetlenme yaklaşımı + kararma
 	_clear_space_hazards()
 	spawn_timer.stop()
 	pickup_spawn_timer.stop()
@@ -467,7 +582,7 @@ func _finish_boss_defeat(death_position: Vector2, points: int, wreck: Node2D, de
 	_breach_boss_name = defeated_boss_name
 	warning_label.text = Locale.t("boarding_breach") % defeated_boss_name
 	warning_label.show()
-	await get_tree().create_timer(1.1, false).timeout
+	death_position = await _play_boarding_approach(death_position, wreck)
 	if not is_inside_tree():
 		_free_pending_wreck(wreck)
 		return
@@ -477,14 +592,17 @@ func _finish_boss_defeat(death_position: Vector2, points: int, wreck: Node2D, de
 
 	if game_over_panel.visible:
 		_free_pending_wreck(wreck)
+		if is_instance_valid(transition_fade):
+			transition_fade.color.a = 0.0
+		_boarding_transition_active = false
 		_boss_defeat_pending = false
 		return
 
-	# 1.1s süresince sahneye girmiş olabilecek artıkları tekrar temizle
+	# Yaklaşım süresince sahneye girmiş olabilecek artıkları tekrar temizle
 	_clear_space_hazards()
 
 	# 2. Gemi Baskını (Boarding) fazını başlat ve sonucunu bekle
-	var boarding_won := await _run_boarding_phase(defeated_boss_name, defeated_boss_index)
+	var boarding_won := await _run_boarding_phase(defeated_boss_name, defeated_boss_index, true)
 	if not is_inside_tree():
 		_free_pending_wreck(wreck)
 		return
@@ -532,7 +650,7 @@ func _finish_boss_defeat(death_position: Vector2, points: int, wreck: Node2D, de
 		excluded.append("dash_nova")
 	if player.rocket_chance >= 0.80:
 		excluded.append("rocket_core")
-	if player.overclock_stacks >= 5:
+	if player.overclock_stacks >= player.MAX_OVERCLOCK_STACKS:
 		excluded.append("overclock")
 	if player.nano_repair_active:
 		excluded.append("nano_repair")
@@ -579,11 +697,12 @@ func is_boarding_transition_active() -> bool:
 	)
 
 
-func _run_boarding_phase(defeated_boss_name: String, defeated_boss_index: int) -> bool:
+func _run_boarding_phase(defeated_boss_name: String, defeated_boss_index: int, already_faded_out: bool = false) -> bool:
 	_boarding_transition_active = true
-	await _fade_screen(1.0, 0.28)
-	if not is_inside_tree():
-		return false
+	if not already_faded_out:
+		await _fade_screen(1.0, 0.28)
+		if not is_inside_tree():
+			return false
 
 	_set_space_mode_active(false)
 	_clear_space_hazards()

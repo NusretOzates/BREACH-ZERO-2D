@@ -31,6 +31,7 @@ func _run() -> void:
 	_main.spawn_timer.stop()
 	_main.pickup_spawn_timer.stop()
 	_check_dash()
+	_check_weapon_progression_and_overclock()
 	await _check_boarding_transitions()
 	await _check_mobile_layout()
 	print("Regression checks complete. Failures: %d" % _failures)
@@ -69,6 +70,37 @@ func _check_dash() -> void:
 	_main.player._start_dash(direction)
 	_check(_main.player.dash_direction.is_equal_approx(direction.normalized()), "Partial joystick input reduced dash speed.")
 	_main.player._on_dash_ended()
+
+
+func _check_weapon_progression_and_overclock() -> void:
+	var p: CharacterBody2D = _main.player
+	var base_cd: float = p.shoot_timer.wait_time
+	p.set_ship_tier(2)
+	_check(int(p.SHIP_TIERS[2]["damage"]) == 2, "Tier 2 should deal 2 damage overcharged plasma.")
+	var test_bullet: Node = (p.bullet_scene as PackedScene).instantiate()
+	test_bullet.configure_visual(p.SHIP_TIERS[2]["bullet_color"], float(p.SHIP_TIERS[2]["bullet_scale"]))
+	var base_poly := test_bullet.get_node_or_null("Polygon2D") as CanvasItem
+	_check(base_poly != null and not base_poly.visible, "Tier 2+ plasma bullet did not hide base cyan Polygon2D.")
+	test_bullet.free()
+	p.set_ship_tier(3)
+	_check(is_instance_valid(p._drone_node) and p._drone_node.visible, "Tier 3 did not deploy the Wingman Drone.")
+	p.set_ship_tier(4)
+	_check(float(p.SHIP_TIERS[4]["emp_interval"]) > 0.0, "Tier 4 did not unlock the EMP pulse wave.")
+	var tier4_cd: float = p.shoot_timer.wait_time
+	_check(tier4_cd < base_cd - 0.01, "Tier 4 shot_interval did not reduce shoot_timer.wait_time (clamped too high).")
+	p.apply_upgrade("overclock")
+	var oc1_cd: float = p.shoot_timer.wait_time
+	_check(oc1_cd < tier4_cd - 0.005, "Overclock stack 1 did not reduce shoot_timer.wait_time.")
+	for _i in range(4):
+		p.apply_upgrade("overclock")
+	_check(p.overclock_stacks == p.MAX_OVERCLOCK_STACKS, "Overclock exceeded max stack cap.")
+	_check(p.shoot_timer.wait_time < oc1_cd - 0.005, "Additional Overclock stacks did not further reduce shoot_timer.wait_time.")
+	_check(p.shoot_timer.wait_time >= p.MIN_SHOOT_COOLDOWN - 0.0001, "Shoot cooldown dropped below minimum floor.")
+	p.set_ship_tier(0)
+	p.overclock_stacks = 0
+	p.overclock_fire_mult = 1.0
+	p.overclock_speed_mult = 1.0
+	p._update_shoot_cooldown()
 
 
 func _check_max_tier() -> void:
@@ -184,30 +216,62 @@ func _check_mobile_layout() -> void:
 
 	for path: String in _main.BOARDING_LEVEL_PATHS:
 		var arena := (load(path) as PackedScene).instantiate() as BoardingArena
+		if path.ends_with("boarding_hive.tscn"):
+			arena.enemy_hp_bonus = 4
 		add_child(arena)
 		arena.camera.make_current()
 		await get_tree().process_frame
 		var transform := arena.get_canvas_transform()
-		var floor_screen := transform * Vector2(BoardingArena.DECK_WIDTH, BoardingArena.FLOOR_Y)
+		var floor_screen := transform * Vector2(arena.player.global_position.x, BoardingArena.FLOOR_Y)
 		_check(floor_screen.y < control_top, "Touch framing covered the playable floor in %s." % path)
-		_check(floor_screen.x <= window.get_visible_rect().size.x, "Touch framing clipped the right edge in %s." % path)
+		_check(floor_screen.x >= 0.0 and floor_screen.x <= window.get_visible_rect().size.x, "Player was outside horizontal screen bounds in %s." % path)
 		arena.player.set_physics_process(false)
-		arena.player.position.y = 135.0
+		arena.player.position = Vector2(1400.0, 135.0)
 		await get_tree().process_frame
 		arena.camera.force_update_scroll()
 		var hero_screen := arena.get_canvas_transform() * arena.player.global_position
 		_check(hero_screen.y >= BoardingArena.TOUCH_JUMP_MARGIN - 1.0, "Touch framing clipped a high jump in %s." % path)
+		_check(arena.camera.position.x > 600.0, "Wide boarding camera did not scroll horizontally in %s." % path)
+		arena.player.position = Vector2(180.0, BoardingArena.FLOOR_Y)
 		TouchControls.force_show_desktop = false
 		TouchControls.touch_state_changed.emit(false)
 		_check(arena.camera.position.is_equal_approx(Vector2(576.0, 324.0)), "Desktop camera did not reset in %s." % path)
 		_check(arena.deck_label.get_theme_font_size("font_size") == 18, "Desktop HUD font did not reset in %s." % path)
 		TouchControls.force_show_desktop = true
 		TouchControls.touch_state_changed.emit(true)
-		if path.ends_with("boarding_overlord.tscn"):
-			for child: Node in arena.get_children():
-				if child is BoardingEnemy:
-					var material := child.anim_sprite.material as ShaderMaterial
+
+		var jetpack_count := 0
+		var tested_jetpack_fire := false
+		var tested_normal_stagger := false
+		for child: Node in arena.get_children():
+			if child is BoardingEnemy:
+				var enemy := child as BoardingEnemy
+				if enemy.is_jetpack:
+					jetpack_count += 1
+					if not tested_jetpack_fire:
+						tested_jetpack_fire = true
+						var before_children := arena.get_child_count()
+						enemy._fire_jetpack_bolt()
+						_check(arena.get_child_count() == before_children + 1, "Jetpack trooper bolt did not spawn synchronously in %s." % path)
+				elif enemy.is_elite:
+					var before_hp := enemy.hp
+					enemy.take_damage(1, 1.0, false)
+					_check(enemy.hp == before_hp - 1 and enemy.state != BoardingEnemy.State.HURT, "Elite enemy was stunlocked by basic hit in %s." % path)
+				else:
+					if not tested_normal_stagger:
+						tested_normal_stagger = true
+						_check(enemy.hurt_stagger_time > arena.player.attack_cooldown + 0.08, "Normal enemy stagger (%.2fs) is shorter than combo cadence in %s." % [enemy.hurt_stagger_time, path])
+						enemy.state = BoardingEnemy.State.CHASE
+						enemy.take_damage(1, 1.0, false)
+						_check(enemy.state == BoardingEnemy.State.HURT, "Normal enemy (max_hp=%d) failed to stagger in %s." % [enemy.max_hp, path])
+					enemy._enter_windup()
+					enemy.take_damage(1, 1.0, false)
+					_check(enemy.state == BoardingEnemy.State.WINDUP, "Normal enemy windup was interrupted in %s." % path)
+				if path.ends_with("boarding_overlord.tscn"):
+					var material := enemy.anim_sprite.material as ShaderMaterial
 					_check(material != null and material.get_shader_parameter("rim_strength") > 0.0, "Apex enemy is missing the contrast rim.")
+		var expect_jetpack := path.ends_with("boarding_hive.tscn") or path.ends_with("boarding_prism.tscn") or path.ends_with("boarding_overlord.tscn")
+		_check((jetpack_count > 0) == expect_jetpack, "Unexpected Jetpack trooper count (%d) in %s." % [jetpack_count, path])
 		arena.queue_free()
 		await get_tree().process_frame
 

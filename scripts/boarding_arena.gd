@@ -1,15 +1,133 @@
 extends Node2D
 class_name BoardingArena
-## Boss gemisinin içi: 2D yandan görünümlü (side-scroller) çatışma arenası.
-## Tüm boss gemisi seviyeleri bu tek scripti paylaşır; sahnedeki `EnemySpawn*` Marker2D'lerini otomatik okur.
+## Boss gemisinin içi: Her gemiye özel 2 bölmeli (2304px) el yapımı platform tasarımları,
+## 2.5D orta sütun önplan derinliği, akıllı kamera takibi ve 3. boss'tan itibaren Jetpack askerleri.
 
 signal boarding_cleared
 signal boarding_failed
 signal boarding_finished(won: bool)
 
-const DECK_WIDTH := 1152.0
+const LEGACY_DECK_WIDTH := 1152.0
+const DECK_WIDTH := 2304.0
 const FLOOR_Y := 584.0
 const TOUCH_JUMP_MARGIN := 160.0
+
+const THEME_PLATFORM_STYLES: Array[Dictionary] = [
+	# 0: The Sentinel (Armored Hangar — Cyan Steel)
+	{"body": Color(0.14, 0.17, 0.22, 1.0), "trim": Color(0.09, 0.11, 0.16, 1.0), "glow": Color(0.28, 0.88, 1.0, 0.92)},
+	# 1: Crimson Charger (Thruster Engine Bay — Molten Orange)
+	{"body": Color(0.24, 0.13, 0.10, 1.0), "trim": Color(0.15, 0.07, 0.06, 1.0), "glow": Color(1.0, 0.56, 0.16, 0.95)},
+	# 2: Hive Carrier (Bio-Mechanical Drone Bay — Violet Bio)
+	{"body": Color(0.18, 0.11, 0.24, 1.0), "trim": Color(0.11, 0.06, 0.15, 1.0), "glow": Color(0.80, 0.34, 1.0, 0.95)},
+	# 3: Prism Core (Crystalline Reactor — Pearl & Gold)
+	{"body": Color(0.18, 0.20, 0.28, 1.0), "trim": Color(0.12, 0.13, 0.19, 1.0), "glow": Color(1.0, 0.86, 0.34, 0.95)},
+	# 4: Apex Overlord (Obsidian Throne Bridge — Crimson Obsidian)
+	{"body": Color(0.17, 0.10, 0.12, 1.0), "trim": Color(0.10, 0.05, 0.07, 1.0), "glow": Color(1.0, 0.24, 0.30, 0.95)},
+]
+
+# Her boss gemisi için Bay 1 (0..1152) ve Bay 2 (1152..2304) tamamen farklı, çakışmasız platform + düşman yerleşimi!
+const DECK_LAYOUTS: Array[Dictionary] = [
+	# 0: THE SENTINEL — Bay 1 kademeli merdiven, temiz orta sütun geçişi, Bay 2 komuta balkonu (5 Asker)
+	{
+		"platforms": [
+			{"pos": Vector2(330.0, 452.0), "w": 200.0},
+			{"pos": Vector2(585.0, 326.0), "w": 220.0},
+			{"pos": Vector2(860.0, 446.0), "w": 210.0},
+			{"pos": Vector2(1460.0, 454.0), "w": 210.0},
+			{"pos": Vector2(1830.0, 326.0), "w": 270.0},
+			{"pos": Vector2(2040.0, 458.0), "w": 180.0},
+		],
+		"spawns": [
+			{"pos": Vector2(585.0, 317.0), "kind": "trooper"},
+			{"pos": Vector2(860.0, 437.0), "kind": "trooper"},
+			{"pos": Vector2(1390.0, FLOOR_Y), "kind": "trooper"},
+			{"pos": Vector2(1830.0, 317.0), "kind": "trooper"},
+			{"pos": Vector2(2050.0, FLOOR_Y), "kind": "trooper"},
+		],
+	},
+	# 1: CRIMSON CHARGER — Bay 1 fırın köprüsü, Bay 2 yüksek çift teras + alçak orta çukur (5 Asker + 1 Elit = 6)
+	{
+		"platforms": [
+			{"pos": Vector2(280.0, 456.0), "w": 200.0},
+			{"pos": Vector2(576.0, 336.0), "w": 260.0},
+			{"pos": Vector2(880.0, 456.0), "w": 200.0},
+			{"pos": Vector2(1430.0, 344.0), "w": 220.0},
+			{"pos": Vector2(1730.0, 456.0), "w": 230.0},
+			{"pos": Vector2(2015.0, 344.0), "w": 220.0},
+		],
+		"spawns": [
+			{"pos": Vector2(576.0, 327.0), "kind": "trooper"},
+			{"pos": Vector2(880.0, 447.0), "kind": "trooper"},
+			{"pos": Vector2(1430.0, 335.0), "kind": "trooper"},
+			{"pos": Vector2(1730.0, 447.0), "kind": "trooper"},
+			{"pos": Vector2(2015.0, 335.0), "kind": "trooper"},
+			{"pos": Vector2(1900.0, FLOOR_Y), "kind": "elite"},
+		],
+	},
+	# 2: HIVE CARRIER — Bay 1 kovan yuvası, Bay 2 havada Jetpack dövüş arenası (4 Asker + 2 Elit + 2 Jetpack = 8)
+	{
+		"platforms": [
+			{"pos": Vector2(310.0, 456.0), "w": 210.0},
+			{"pos": Vector2(640.0, 336.0), "w": 250.0},
+			{"pos": Vector2(960.0, 456.0), "w": 190.0},
+			{"pos": Vector2(1420.0, 342.0), "w": 220.0},
+			{"pos": Vector2(1690.0, 456.0), "w": 220.0},
+			{"pos": Vector2(1960.0, 332.0), "w": 230.0},
+		],
+		"spawns": [
+			{"pos": Vector2(520.0, FLOOR_Y), "kind": "trooper"},
+			{"pos": Vector2(640.0, 327.0), "kind": "elite"},
+			{"pos": Vector2(960.0, 447.0), "kind": "trooper"},
+			{"pos": Vector2(1060.0, 435.0), "kind": "jetpack"},
+			{"pos": Vector2(1380.0, FLOOR_Y), "kind": "trooper"},
+			{"pos": Vector2(1690.0, 447.0), "kind": "trooper"},
+			{"pos": Vector2(1750.0, 425.0), "kind": "jetpack"},
+			{"pos": Vector2(2020.0, FLOOR_Y), "kind": "elite"},
+		],
+	},
+	# 3: PRISM CORE — Bay 1 kristal merdiven, Bay 2 ikiz kule + alçak çekirdek köprüsü (4 Asker + 2 Elit + 2 Jetpack = 8)
+	{
+		"platforms": [
+			{"pos": Vector2(315.0, 458.0), "w": 200.0},
+			{"pos": Vector2(635.0, 344.0), "w": 220.0},
+			{"pos": Vector2(965.0, 452.0), "w": 200.0},
+			{"pos": Vector2(1450.0, 338.0), "w": 220.0},
+			{"pos": Vector2(1728.0, 456.0), "w": 250.0},
+			{"pos": Vector2(2005.0, 338.0), "w": 220.0},
+		],
+		"spawns": [
+			{"pos": Vector2(635.0, 335.0), "kind": "trooper"},
+			{"pos": Vector2(965.0, FLOOR_Y), "kind": "trooper"},
+			{"pos": Vector2(860.0, 430.0), "kind": "jetpack"},
+			{"pos": Vector2(1450.0, 329.0), "kind": "trooper"},
+			{"pos": Vector2(1728.0, 447.0), "kind": "elite"},
+			{"pos": Vector2(1840.0, 425.0), "kind": "jetpack"},
+			{"pos": Vector2(2005.0, 329.0), "kind": "trooper"},
+			{"pos": Vector2(2020.0, FLOOR_Y), "kind": "elite"},
+		],
+	},
+	# 4: APEX OVERLORD — Bay 1 dış burçlar, Bay 2 Obsidyen Taht merdivenleri (4 Asker + 3 Elit + 2 Jetpack = 9)
+	{
+		"platforms": [
+			{"pos": Vector2(350.0, 452.0), "w": 220.0},
+			{"pos": Vector2(820.0, 342.0), "w": 240.0},
+			{"pos": Vector2(650.0, 468.0), "w": 180.0},
+			{"pos": Vector2(1465.0, 446.0), "w": 250.0},
+			{"pos": Vector2(1910.0, 324.0), "w": 300.0},
+		],
+		"spawns": [
+			{"pos": Vector2(540.0, FLOOR_Y), "kind": "trooper"},
+			{"pos": Vector2(820.0, 333.0), "kind": "trooper"},
+			{"pos": Vector2(980.0, FLOOR_Y), "kind": "elite"},
+			{"pos": Vector2(1110.0, 432.0), "kind": "jetpack"},
+			{"pos": Vector2(1465.0, 437.0), "kind": "trooper"},
+			{"pos": Vector2(1660.0, FLOOR_Y), "kind": "elite"},
+			{"pos": Vector2(1790.0, 424.0), "kind": "jetpack"},
+			{"pos": Vector2(1910.0, 315.0), "kind": "elite"},
+			{"pos": Vector2(2070.0, FLOOR_Y), "kind": "trooper"},
+		],
+	},
+]
 
 @export var deck_title_key: String = "deck_title"
 @export var deck_subtitle_key: String = "deck_01_sub"
@@ -18,12 +136,10 @@ const TOUCH_JUMP_MARGIN := 160.0
 @export var enemy_scene: PackedScene = preload("res://scenes/boarding_enemy.tscn")
 @export var elite_enemy_scene: PackedScene = preload("res://scenes/boarding_elite_enemy.tscn")
 @export var explosion_scene: PackedScene = preload("res://scenes/explosion.tscn")
-## 0 veya küçükse sahnedeki tüm EnemySpawn* noktalarına 1'er düşman yerleştirir.
 @export var enemy_count: int = 0
 @export var enemy_hp_bonus: int = 0
 
 var player: BoardingPlayer = null
-var enemy_spawns: Array[Marker2D] = []
 var _hp_current: int = 5
 var _hp_max: int = 5
 var _enemies_remaining: int = 0
@@ -34,6 +150,8 @@ var _desktop_camera_position: Vector2
 var _desktop_hud_font_sizes: Array[int] = []
 var _touch_camera_floor_position: float
 var _touch_camera_enabled: bool = false
+var _deck_bg_mirror: Sprite2D = null
+var _deck_fg_mirror: Sprite2D = null
 
 @onready var camera: Camera2D = $Camera2D
 @onready var deck_background: Sprite2D = $Backdrop/DeckBackground
@@ -55,14 +173,15 @@ func _ready() -> void:
 	Locale.language_changed.connect(_on_language_changed)
 	TouchControls.touch_state_changed.connect(_on_touch_state_changed)
 	get_viewport().size_changed.connect(_update_touch_framing)
-	_desktop_camera_position = camera.position
+	_setup_wide_deck()
+	_desktop_camera_position = Vector2(576.0, 324.0)
+	camera.position = _desktop_camera_position
 	for label: Label in [deck_label, hp_label, hostiles_label]:
 		_desktop_hud_font_sizes.append(label.get_theme_font_size("font_size"))
-	_update_touch_framing()
 	status_banner.visible = false
-	_collect_enemy_spawns()
 	_spawn_player()
 	_spawn_enemies()
+	_update_touch_framing()
 	_apply_localization()
 
 
@@ -71,21 +190,168 @@ func _exit_tree() -> void:
 		Locale.language_changed.disconnect(_on_language_changed)
 	if TouchControls.touch_state_changed.is_connected(_on_touch_state_changed):
 		TouchControls.touch_state_changed.disconnect(_on_touch_state_changed)
+	var vp := get_viewport()
+	if vp != null and vp.size_changed.is_connected(_update_touch_framing):
+		vp.size_changed.disconnect(_update_touch_framing)
+
+
+func _setup_wide_deck() -> void:
+	var theme_idx := _get_ship_theme_index()
+
+	# 1. Doğal 0.30 ölçeğini (sıfır pikselleşme!) koruyarak Bay 1 + aynalı Bay 2 (2304px)
+	if is_instance_valid(deck_background):
+		deck_background.scale = Vector2(0.3, 0.3)
+		deck_background.position = Vector2(LEGACY_DECK_WIDTH * 0.5, 324.0)
+		var mirror := deck_background.duplicate() as Sprite2D
+		mirror.name = "DeckBackgroundBay2"
+		mirror.flip_h = true
+		mirror.position = Vector2(LEGACY_DECK_WIDTH * 1.5, 324.0)
+		if mirror.material is ShaderMaterial:
+			mirror.material = (mirror.material as ShaderMaterial).duplicate()
+		deck_background.get_parent().add_child(mirror)
+		_deck_bg_mirror = mirror
+
+	# 2. Geniş 2 bölmeli koridorda tüm 5 gemide orta geçit açık savaş alanıdır;
+	#    önplan maskesini kapatarak karakterin sütun/kapı arkasında görünmez olmasını veya zıplayıp öne çıkmasını önle!
+	if is_instance_valid(deck_foreground):
+		deck_foreground.visible = false
+
+	var outer_hull := get_node_or_null("Backdrop/OuterHull") as ColorRect
+	if outer_hull:
+		outer_hull.offset_left = -500.0
+		outer_hull.offset_top = -300.0
+		outer_hull.offset_right = DECK_WIDTH + 500.0
+		outer_hull.offset_bottom = 900.0
+
+	# 3. Işıkları Bay 2'ye aynala -> her iki bölme de eşit 2.5D normal-map ışığı alır
+	var orig_lights: Array[PointLight2D] = []
+	for child in get_children():
+		if child is PointLight2D:
+			orig_lights.append(child as PointLight2D)
+	for light in orig_lights:
+		var m_light := light.duplicate() as PointLight2D
+		m_light.name = light.name + "Bay2"
+		m_light.position = Vector2(DECK_WIDTH - light.position.x, light.position.y)
+		add_child(m_light)
+
+	# 4. Zemin, tavan, duvarları 2304px'e genişlet ve eski tek bölmeli platformları temizleyip
+	#    bu gemiye özel çakışmasız el yapımı 2 bölmeli platformları kur!
+	var env := get_node_or_null("Environment")
+	if env:
+		var legacy_platforms: Array[Node] = []
+		for child in env.get_children():
+			if not (child is StaticBody2D):
+				continue
+			var body := child as StaticBody2D
+			var col := body.get_node_or_null("CollisionShape2D") as CollisionShape2D
+			match body.name:
+				"Floor":
+					body.position = Vector2(DECK_WIDTH * 0.5, 616.0)
+					if col and col.shape is RectangleShape2D:
+						var s := (col.shape as RectangleShape2D).duplicate() as RectangleShape2D
+						s.size = Vector2(DECK_WIDTH + 80.0, 64.0)
+						col.shape = s
+				"Ceiling":
+					body.position = Vector2(DECK_WIDTH * 0.5, -24.0)
+					if col and col.shape is RectangleShape2D:
+						var s := (col.shape as RectangleShape2D).duplicate() as RectangleShape2D
+						s.size = Vector2(DECK_WIDTH + 80.0, 64.0)
+						col.shape = s
+				"LeftWall":
+					body.position = Vector2(68.0, 324.0)
+					if col and col.shape is RectangleShape2D:
+						var s := (col.shape as RectangleShape2D).duplicate() as RectangleShape2D
+						s.size = Vector2(64.0, 760.0)
+						col.shape = s
+				"RightWall":
+					body.position = Vector2(DECK_WIDTH - 68.0, 324.0)
+					if col and col.shape is RectangleShape2D:
+						var s := (col.shape as RectangleShape2D).duplicate() as RectangleShape2D
+						s.size = Vector2(64.0, 760.0)
+						col.shape = s
+				_:
+					legacy_platforms.append(body)
+
+		for old_p in legacy_platforms:
+			env.remove_child(old_p)
+			old_p.queue_free()
+
+		var style: Dictionary = THEME_PLATFORM_STYLES[theme_idx]
+		var layout: Dictionary = DECK_LAYOUTS[theme_idx]
+		var platforms: Array = layout["platforms"]
+		for idx in range(platforms.size()):
+			var cfg: Dictionary = platforms[idx]
+			_create_themed_platform(env, "DeckPlat_%d" % idx, cfg["pos"], float(cfg["w"]), style)
+
+	player_spawn.position = Vector2(170.0, FLOOR_Y)
+
+
+func _create_themed_platform(env: Node, plat_name: String, pos: Vector2, w: float, style: Dictionary) -> void:
+	var plat := StaticBody2D.new()
+	plat.name = plat_name
+	plat.position = pos
+	var half_w := w * 0.5
+
+	var col := CollisionShape2D.new()
+	var rect := RectangleShape2D.new()
+	rect.size = Vector2(w, 18.0)
+	col.shape = rect
+	col.one_way_collision = true
+	plat.add_child(col)
+
+	var shadow := ColorRect.new()
+	shadow.offset_left = -half_w + 2.0
+	shadow.offset_top = 8.0
+	shadow.offset_right = half_w - 2.0
+	shadow.offset_bottom = 14.0
+	shadow.color = Color(0.01, 0.012, 0.025, 0.68)
+	plat.add_child(shadow)
+
+	var body_rect := ColorRect.new()
+	body_rect.offset_left = -half_w
+	body_rect.offset_top = -9.0
+	body_rect.offset_right = half_w
+	body_rect.offset_bottom = 9.0
+	body_rect.color = style["body"]
+	plat.add_child(body_rect)
+
+	var inner_trim := ColorRect.new()
+	inner_trim.offset_left = -half_w + 4.0
+	inner_trim.offset_top = -3.0
+	inner_trim.offset_right = half_w - 4.0
+	inner_trim.offset_bottom = 5.0
+	inner_trim.color = style["trim"]
+	plat.add_child(inner_trim)
+
+	var top_glow := ColorRect.new()
+	top_glow.offset_left = -half_w
+	top_glow.offset_top = -9.0
+	top_glow.offset_right = half_w
+	top_glow.offset_bottom = -6.0
+	top_glow.color = style["glow"]
+	plat.add_child(top_glow)
+
+	env.add_child(plat)
 
 
 func _process(delta: float) -> void:
 	if is_instance_valid(player):
-		if _touch_camera_enabled:
-			_update_touch_camera(delta)
+		_update_camera(delta)
+		var half_deck := DECK_WIDTH * 0.5
 		var target_offset := Vector2(
-			clampf((player.global_position.x - 576.0) / 576.0, -1.0, 1.0),
+			clampf((player.global_position.x - half_deck) / half_deck, -1.0, 1.0),
 			clampf((player.global_position.y - 420.0) / 324.0, -1.0, 1.0)
 		)
 		_parallax_offset = _parallax_offset.lerp(target_offset, minf(1.0, delta * 7.0))
+		var mirror_offset := Vector2(-_parallax_offset.x, _parallax_offset.y)
 		if is_instance_valid(deck_background) and deck_background.material is ShaderMaterial:
 			(deck_background.material as ShaderMaterial).set_shader_parameter("parallax_offset", _parallax_offset)
+		if is_instance_valid(_deck_bg_mirror) and _deck_bg_mirror.material is ShaderMaterial:
+			(_deck_bg_mirror.material as ShaderMaterial).set_shader_parameter("parallax_offset", mirror_offset)
 		if is_instance_valid(deck_foreground) and deck_foreground.material is ShaderMaterial:
 			(deck_foreground.material as ShaderMaterial).set_shader_parameter("parallax_offset", _parallax_offset)
+		if is_instance_valid(_deck_fg_mirror) and _deck_fg_mirror.material is ShaderMaterial:
+			(_deck_fg_mirror.material as ShaderMaterial).set_shader_parameter("parallax_offset", mirror_offset)
 
 
 func is_finishing() -> bool:
@@ -107,13 +373,6 @@ func _ensure_standalone_environment() -> void:
 	world_env.name = "WorldEnvironment"
 	world_env.environment = env
 	add_child(world_env)
-
-
-func _collect_enemy_spawns() -> void:
-	enemy_spawns.clear()
-	for child in $SpawnPoints.get_children():
-		if child is Marker2D and child != player_spawn:
-			enemy_spawns.append(child)
 
 
 func _spawn_player() -> void:
@@ -143,19 +402,29 @@ func _get_ship_theme_index() -> int:
 
 
 func _spawn_enemies() -> void:
-	if enemy_scene == null or enemy_spawns.is_empty():
+	if enemy_scene == null:
 		return
-	var total := enemy_count if enemy_count > 0 else enemy_spawns.size()
 	var theme_idx := _get_ship_theme_index()
+	var layout: Dictionary = DECK_LAYOUTS[theme_idx]
+	var spawns: Array = layout["spawns"]
+	var total := enemy_count if enemy_count > 0 else spawns.size()
 	_enemies_remaining = 0
+
 	for i in range(total):
-		var spawn_marker := enemy_spawns[i % enemy_spawns.size()]
-		var is_elite := spawn_marker.name.begins_with("EliteSpawn") and elite_enemy_scene != null
+		var cfg: Dictionary = spawns[i % spawns.size()]
+		var kind := str(cfg["kind"])
+		var is_elite := (kind == "elite") and elite_enemy_scene != null
+		var is_jp := (kind == "jetpack")
 		var chosen_scene := elite_enemy_scene if is_elite else enemy_scene
 		var enemy := chosen_scene.instantiate() as BoardingEnemy
-		var spread_x := float((i / enemy_spawns.size()) * 46)
-		enemy.global_position = spawn_marker.global_position + Vector2(-spread_x, 0.0)
-		enemy.max_hp += enemy_hp_bonus
+		var spread_x := float((i / spawns.size()) * 52)
+		enemy.global_position = (cfg["pos"] as Vector2) + Vector2(-spread_x, 0.0)
+		enemy.is_elite = is_elite
+		enemy.is_jetpack = is_jp
+		if is_jp:
+			enemy.max_hp = maxi(4, 5 + enemy_hp_bonus / 2)
+		else:
+			enemy.max_hp += enemy_hp_bonus
 		enemy.ship_theme_index = theme_idx
 		enemy.target = player
 		enemy.damaged.connect(_on_enemy_damaged)
@@ -233,27 +502,47 @@ func _update_touch_framing() -> void:
 	var viewport_size := get_viewport_rect().size
 	_touch_camera_enabled = touch and viewport_size.x >= viewport_size.y
 	if _touch_camera_enabled:
-		var scale_factor := minf(1.0, viewport_size.x / DECK_WIDTH)
+		var scale_factor := minf(1.0, viewport_size.x / LEGACY_DECK_WIDTH)
 		var floor_screen_y := viewport_size.y - TouchControls.BOARDING_CONTROL_HEIGHT - 20.0
 		camera.zoom = Vector2.ONE * scale_factor
 		_touch_camera_floor_position = FLOOR_Y - (floor_screen_y - viewport_size.y * 0.5) / scale_factor
 		camera.position.y = _touch_camera_floor_position
 		if is_instance_valid(player):
-			_update_touch_camera(0.0)
+			camera.position.x = _clamped_camera_x(player.global_position.x)
+			_update_camera(0.0)
 	else:
 		camera.zoom = Vector2.ONE
-		camera.position = _desktop_camera_position
+		if is_instance_valid(player):
+			camera.position = Vector2(_clamped_camera_x(player.global_position.x), _desktop_camera_position.y)
+		else:
+			camera.position = _desktop_camera_position
 	var hud_labels: Array[Label] = [deck_label, hp_label, hostiles_label]
 	for i in hud_labels.size():
 		hud_labels[i].add_theme_font_size_override("font_size", 26 if touch else _desktop_hud_font_sizes[i])
 	camera.force_update_scroll()
 
 
-func _update_touch_camera(delta: float) -> void:
-	var half_height := get_viewport_rect().size.y * 0.5
-	var hero_limit := player.global_position.y + (half_height - TOUCH_JUMP_MARGIN) / camera.zoom.y
-	var return_y := move_toward(camera.global_position.y, _touch_camera_floor_position, delta * 480.0)
-	camera.global_position.y = minf(hero_limit, return_y)
+func _clamped_camera_x(target_x: float) -> float:
+	var half_view_w := (get_viewport_rect().size.x * 0.5) / maxf(camera.zoom.x, 0.1)
+	var min_x := half_view_w
+	var max_x := maxf(min_x, DECK_WIDTH - half_view_w)
+	return clampf(target_x, min_x, max_x)
+
+
+func _update_camera(delta: float) -> void:
+	var target_x := _clamped_camera_x(player.global_position.x)
+	if delta > 0.0:
+		camera.position.x = lerpf(camera.position.x, target_x, minf(1.0, delta * 7.5))
+	else:
+		camera.position.x = target_x
+
+	if _touch_camera_enabled:
+		var half_height := get_viewport_rect().size.y * 0.5
+		var hero_limit := player.global_position.y + (half_height - TOUCH_JUMP_MARGIN) / camera.zoom.y
+		var return_y := move_toward(camera.position.y, _touch_camera_floor_position, delta * 480.0)
+		camera.position.y = minf(hero_limit, return_y)
+	else:
+		camera.position.y = _desktop_camera_position.y
 
 
 func _apply_localization() -> void:

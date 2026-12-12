@@ -30,7 +30,6 @@ vec3 rgb2hsv(vec3 c) {
 }
 
 void fragment() {
-	vec2 rim_offset = max(TEXTURE_PIXEL_SIZE, fwidth(UV)) * 1.6;
 	vec4 tex = texture(TEXTURE, UV);
 	if (tex.a < 0.01) {
 		discard;
@@ -73,6 +72,7 @@ void fragment() {
 	}
 
 	if (rim_strength > 0.0) {
+		vec2 rim_offset = max(TEXTURE_PIXEL_SIZE, fwidth(UV)) * 1.6;
 		float inner_alpha = min(
 			min(texture(TEXTURE, UV + vec2(rim_offset.x, 0.0)).a, texture(TEXTURE, UV - vec2(rim_offset.x, 0.0)).a),
 			min(texture(TEXTURE, UV + vec2(0.0, rim_offset.y)).a, texture(TEXTURE, UV - vec2(0.0, rim_offset.y)).a)

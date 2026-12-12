@@ -74,6 +74,7 @@ func _finish_intro() -> void:
 		return
 	_is_playing = false
 	video_player.stop()
+	video_player.stream = null
 	visible = false
 	intro_finished.emit()
 

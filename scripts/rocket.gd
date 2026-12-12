@@ -41,7 +41,7 @@ func _explode(direct_hit: Node2D) -> void:
 		if body != direct_hit and body.is_in_group("enemies") and is_instance_valid(body) and not body.is_queued_for_deletion():
 			body.take_damage(3)
 
-	if explosion_scene:
+	if explosion_scene and get_tree().get_nodes_in_group("explosions").size() < 14:
 		var explosion := explosion_scene.instantiate() as CPUParticles2D
 		explosion.global_position = global_position
 		explosion.scale = Vector2(0.85, 0.85)

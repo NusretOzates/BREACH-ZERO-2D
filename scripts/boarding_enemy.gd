@@ -10,6 +10,7 @@ signal defeated(enemy: BoardingEnemy)
 enum State { PATROL, CHASE, WINDUP, ATTACK, HURT }
 
 const THEME_SHADER := preload("res://assets/shaders/boarding_enemy_theme.gdshader")
+static var _theme_material_cache: Dictionary = {}
 const SHIP_THEMES: Array[Dictionary] = [
 	# 0: The Sentinel (Taktik Zeytin Yeşili Zırh + Sentinel Altın Sarısı Vizör/Bıçak — Mavi Kahramandan Tam Ayrışır!)
 	{
@@ -265,22 +266,24 @@ func apply_ship_theme(theme_idx: int) -> void:
 	ship_theme_index = clampi(theme_idx, 0, SHIP_THEMES.size() - 1)
 	if anim_sprite == null or not is_instance_valid(anim_sprite):
 		return
-	var cfg: Dictionary = SHIP_THEMES[ship_theme_index]
-	var strength := float(cfg.get("strength", 0.0))
-	var mat := ShaderMaterial.new()
-	mat.shader = THEME_SHADER
-	mat.set_shader_parameter("theme_strength", strength)
-	mat.set_shader_parameter("rim_strength", float(cfg.get("rim", 0.0)))
-	if strength > 0.0:
-		mat.set_shader_parameter("armor_tint", cfg["armor"])
-		mat.set_shader_parameter("armor_desaturate", float(cfg["desat"]))
-		mat.set_shader_parameter("armor_brightness", float(cfg["bright"]))
-		mat.set_shader_parameter("blade_color", cfg["blade"])
-		mat.set_shader_parameter("blade_boost", float(cfg["boost"]))
-		mat.set_shader_parameter("metal_tint", cfg["metal"])
-		mat.set_shader_parameter("metal_tint_strength", float(cfg["metal_str"]))
-		mat.set_shader_parameter("metal_brightness", float(cfg.get("metal_bright", 1.0)))
-	anim_sprite.material = mat
+	if not _theme_material_cache.has(ship_theme_index):
+		var cfg: Dictionary = SHIP_THEMES[ship_theme_index]
+		var strength := float(cfg.get("strength", 0.0))
+		var mat := ShaderMaterial.new()
+		mat.shader = THEME_SHADER
+		mat.set_shader_parameter("theme_strength", strength)
+		mat.set_shader_parameter("rim_strength", float(cfg.get("rim", 0.0)))
+		if strength > 0.0:
+			mat.set_shader_parameter("armor_tint", cfg["armor"])
+			mat.set_shader_parameter("armor_desaturate", float(cfg["desat"]))
+			mat.set_shader_parameter("armor_brightness", float(cfg["bright"]))
+			mat.set_shader_parameter("blade_color", cfg["blade"])
+			mat.set_shader_parameter("blade_boost", float(cfg["boost"]))
+			mat.set_shader_parameter("metal_tint", cfg["metal"])
+			mat.set_shader_parameter("metal_tint_strength", float(cfg["metal_str"]))
+			mat.set_shader_parameter("metal_brightness", float(cfg.get("metal_bright", 1.0)))
+		_theme_material_cache[ship_theme_index] = mat
+	anim_sprite.material = _theme_material_cache[ship_theme_index]
 
 
 func _physics_process(delta: float) -> void:

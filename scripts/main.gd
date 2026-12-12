@@ -36,10 +36,15 @@ const SPACE_BG_PATHS: Array[String] = [
 const MENU_MUSIC := preload("res://assets/music/space_adventure_bpm140.ogg")
 const EARLY_MUSIC := preload("res://assets/music/brute_force_loop.mp3")
 const BOSS_MUSIC := preload("res://assets/music/empacotatron_loop.ogg")
-const LATE_MUSIC := preload("res://assets/music/fight_looped.wav")
-const BOARDING_MUSIC_PATH := "res://assets/music/boarding_action.ogg"
-const FINAL_BOSS_MUSIC_PATH := "res://assets/music/final_boss_battle.mp3"
-const LOOP_MUSIC_PATH := "res://assets/music/loop_space_theme.ogg"
+const LATE_MUSIC := preload("res://assets/music/fight_looped.ogg")
+const BOARDING_MUSIC := preload("res://assets/music/boarding_action.ogg")
+const FINAL_BOSS_MUSIC := preload("res://assets/music/final_boss_battle.mp3")
+const LOOP_MUSIC := preload("res://assets/music/loop_space_theme.ogg")
+const WARMUP_SHADERS: Array[Shader] = [
+	preload("res://assets/shaders/boss_surface.gdshader"),
+	preload("res://assets/shaders/boarding_enemy_theme.gdshader"),
+	preload("res://assets/shaders/boarding_deck_25d.gdshader"),
+]
 const BOSS_SCORE_GAPS: Array[int] = [85, 145, 200, 290, 380]
 const LOOP_BOSS_SCORE_GAP: int = 430
 const DEBUG_BOSS_SCORE_GAPS: Array[int] = [20, 35, 50, 65, 80]
@@ -47,6 +52,8 @@ const WAVE_SPAWN_INTERVALS: Array[float] = [0.78, 0.62, 0.52, 0.45, 0.40]
 const LOOP_SPAWN_INTERVAL: float = 0.36
 const TANK_SPAWN_CHANCE: float = 0.15
 const MINI_BOSS_CHANCES: Array[float] = [0.0, 0.15, 0.22, 0.28, 0.35]
+const MAX_SPACE_ENEMIES: int = 36
+const MAX_ACTIVE_EXPLOSIONS: int = 14
 
 const SAVE_PATH := "user://save.cfg"
 const SETTINGS_PATH := "user://settings.cfg"
@@ -54,6 +61,8 @@ const SETTINGS_PATH := "user://settings.cfg"
 var score: int = 0
 var best_score: int = 0
 var _is_new_best: bool = false
+var _best_score_dirty: bool = false
+var _last_best_save_ms: int = 0
 var _music_muted: bool = false
 var next_boss_index: int = 0
 var next_boss_score: int = BOSS_SCORE_GAPS[0]
@@ -138,9 +147,47 @@ func _ready() -> void:
 	TouchControls.set_mode(TouchControls.Mode.HIDDEN)
 	_play_music(MENU_MUSIC)
 	start_button.grab_focus()
+	_warmup_webgl_shaders.call_deferred()
+
+
+func _warmup_webgl_shaders() -> void:
+	# WebGL'de ilk patlama/boss/shader derlemesinden kaynaklanan anlık donmaları başlangıç ekranında sessizce önle
+	if DisplayServer.get_name() == "headless":
+		return
+	var holder := Node2D.new()
+	holder.name = "WebGLWarmup"
+	holder.process_mode = Node.PROCESS_MODE_ALWAYS
+	holder.position = Vector2(-64.0, -64.0)
+	holder.modulate = Color(1.0, 1.0, 1.0, 0.01)
+	var img := Image.create(2, 2, false, Image.FORMAT_RGBA8)
+	img.fill(Color.WHITE)
+	var tex := ImageTexture.create_from_image(img)
+	for sh in WARMUP_SHADERS:
+		var spr := Sprite2D.new()
+		spr.texture = tex
+		var mat := ShaderMaterial.new()
+		mat.shader = sh
+		spr.material = mat
+		holder.add_child(spr)
+	if explosion_scene != null:
+		var exp_fx := explosion_scene.instantiate() as CPUParticles2D
+		exp_fx.amount = 2
+		exp_fx.lifetime = 0.05
+		var fl := exp_fx.get_node_or_null("FlashLight") as PointLight2D
+		if fl:
+			fl.energy = 0.01
+		holder.add_child(exp_fx)
+	add_child(holder)
+	for _i in range(3):
+		if not is_inside_tree():
+			return
+		await get_tree().process_frame
+	if is_instance_valid(holder):
+		holder.queue_free()
 
 
 func _exit_tree() -> void:
+	_flush_best_score(true)
 	if is_instance_valid(_pending_wreck) and not _pending_wreck.is_inside_tree():
 		_pending_wreck.free()
 	_pending_wreck = null
@@ -185,10 +232,10 @@ func _get_space_wave_music() -> AudioStream:
 	var loop_count := next_boss_index / bosses_per_loop
 	# Sektör 5 (Apex Overlord alanı): Battle Theme A
 	if sector == bosses_per_loop - 1:
-		return load(FINAL_BOSS_MUSIC_PATH) as AudioStream
+		return FINAL_BOSS_MUSIC
 	# Loop 2+ normal uzay dalgaları: Boss Battle Theme
 	if loop_count >= 1:
-		return load(LOOP_MUSIC_PATH) as AudioStream
+		return LOOP_MUSIC
 	return LATE_MUSIC if next_boss_index >= 2 else EARLY_MUSIC
 
 
@@ -259,6 +306,8 @@ func _transition_space_sector(sector_idx: int) -> void:
 func _on_spawn_timer_timeout() -> void:
 	if enemy_scene == null or game_over_panel.visible or not is_instance_valid(player):
 		return
+	if get_tree().get_nodes_in_group("enemies").size() >= MAX_SPACE_ENEMIES:
+		return
 
 	var loop_count := next_boss_index / BOSS_SCORE_GAPS.size()
 	# Yalnızca yendiğimiz ilk 4 boss mini-düşman havuzuna girer; Boss 5 (Apex Overlord) asla girmez.
@@ -320,7 +369,7 @@ func _on_enemy_defeated(death_position: Vector2, points: int) -> void:
 	explosion_sfx.pitch_scale = randf_range(0.85, 1.15)
 	explosion_sfx.play()
 	
-	if explosion_scene:
+	if explosion_scene and get_tree().get_nodes_in_group("explosions").size() < MAX_ACTIVE_EXPLOSIONS:
 		var explosion := explosion_scene.instantiate()
 		explosion.global_position = death_position
 		add_child.call_deferred(explosion)
@@ -334,10 +383,22 @@ func _award_defeat_points(points: int) -> void:
 	if score > best_score:
 		best_score = score
 		_is_new_best = true
-		_save_best_score()
+		_best_score_dirty = true
+		_flush_best_score(false)
 		best_score_label.text = Locale.t("best_score") % best_score
 	if is_instance_valid(player):
 		player.on_enemy_killed()
+
+
+func _flush_best_score(force: bool) -> void:
+	if not _best_score_dirty:
+		return
+	var now_ms := Time.get_ticks_msec()
+	if not force and (now_ms - _last_best_save_ms) < 10000:
+		return
+	_best_score_dirty = false
+	_last_best_save_ms = now_ms
+	_save_best_score()
 
 
 func _check_boss_threshold() -> bool:
@@ -409,7 +470,7 @@ func _spawn_boss_now() -> void:
 	active_boss = boss
 	var is_final_boss := (next_boss_index % BOSS_SCORE_GAPS.size()) == (BOSS_SCORE_GAPS.size() - 1)
 	if is_final_boss:
-		_play_music(load(FINAL_BOSS_MUSIC_PATH) as AudioStream)
+		_play_music(FINAL_BOSS_MUSIC)
 	else:
 		_play_music(BOSS_MUSIC)
 	boss_bar_container.visible = true
@@ -614,6 +675,7 @@ func _finish_boss_defeat(death_position: Vector2, points: int, wreck: Node2D, de
 
 	# 3. Mürettebat temizlendi! Uzaya dön, boss enkazını patlat ve ödül kartlarını aç
 	_award_defeat_points(points)
+	_flush_best_score(true)
 
 	next_boss_index += 1
 	_play_music(_get_space_wave_music())
@@ -678,6 +740,9 @@ func _clear_space_hazards() -> void:
 	for enemy in get_tree().get_nodes_in_group("enemies"):
 		if is_instance_valid(enemy):
 			enemy.queue_free()
+	for fx in get_tree().get_nodes_in_group("explosions"):
+		if is_instance_valid(fx):
+			fx.queue_free()
 	for child in get_children():
 		if child is Area2D and child != player:
 			child.queue_free()
@@ -717,9 +782,9 @@ func _run_boarding_phase(defeated_boss_name: String, defeated_boss_index: int, a
 	TouchControls.set_mode(TouchControls.Mode.BOARDING)
 	var is_final_ship := (defeated_boss_index % BOSS_SCORE_GAPS.size()) == (BOSS_SCORE_GAPS.size() - 1)
 	if is_final_ship:
-		_play_music(load(FINAL_BOSS_MUSIC_PATH) as AudioStream)
+		_play_music(FINAL_BOSS_MUSIC)
 	else:
-		_play_music(load(BOARDING_MUSIC_PATH) as AudioStream)
+		_play_music(BOARDING_MUSIC)
 
 	await _fade_screen(0.0, 0.35)
 	if not is_inside_tree():
@@ -793,6 +858,7 @@ func _on_player_died() -> void:
 	boss_bar_container.hide()
 	if is_instance_valid(player):
 		player.set_space_active(false)
+	_flush_best_score(true)
 	_update_best_score_labels()
 	TouchControls.set_mode(TouchControls.Mode.HIDDEN)
 	game_over_panel.visible = true
@@ -840,6 +906,7 @@ func _apply_localization() -> void:
 	else:
 		warning_label.text = Locale.t("warning_boss")
 	skip_intro_label.text = Locale.t("skip_intro_touch" if TouchControls.is_touch_active() else "skip_intro")
+	_flush_best_score(true)
 	_update_best_score_labels()
 
 

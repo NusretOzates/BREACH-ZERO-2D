@@ -152,6 +152,8 @@ var _touch_camera_floor_position: float
 var _touch_camera_enabled: bool = false
 var _deck_bg_mirror: Sprite2D = null
 var _deck_fg_mirror: Sprite2D = null
+var _deck_lights: Array[PointLight2D] = []
+var _last_shader_parallax: Vector2 = Vector2(999.0, 999.0)
 
 @onready var camera: Camera2D = $Camera2D
 @onready var deck_background: Sprite2D = $Backdrop/DeckBackground
@@ -198,9 +200,12 @@ func _exit_tree() -> void:
 func _setup_wide_deck() -> void:
 	var theme_idx := _get_ship_theme_index()
 
-	# 1. Doğal 0.30 ölçeğini (sıfır pikselleşme!) koruyarak Bay 1 + aynalı Bay 2 (2304px)
-	if is_instance_valid(deck_background):
-		deck_background.scale = Vector2(0.3, 0.3)
+	# 1. Bay 1 + aynalı Bay 2 (2304px) — doku boyutundan bağımsız tam 1152x648 ölçek
+	var bay_scale := Vector2(0.3, 0.3)
+	if is_instance_valid(deck_background) and deck_background.texture != null:
+		var tex_size := deck_background.texture.get_size()
+		bay_scale = Vector2(LEGACY_DECK_WIDTH / maxf(tex_size.x, 1.0), 648.0 / maxf(tex_size.y, 1.0))
+		deck_background.scale = bay_scale
 		deck_background.position = Vector2(LEGACY_DECK_WIDTH * 0.5, 324.0)
 		var mirror := deck_background.duplicate() as Sprite2D
 		mirror.name = "DeckBackgroundBay2"
@@ -211,10 +216,30 @@ func _setup_wide_deck() -> void:
 		deck_background.get_parent().add_child(mirror)
 		_deck_bg_mirror = mirror
 
-	# 2. Geniş 2 bölmeli koridorda tüm 5 gemide orta geçit açık savaş alanıdır;
-	#    önplan maskesini kapatarak karakterin sütun/kapı arkasında görünmez olmasını veya zıplayıp öne çıkmasını önle!
+	# 2. 1. Gemi (The Sentinel): önplandaki yükseltilmiş çelik X-direk çubukları karakterin önünden
+	#    geçer (2.5D derinlik), aradaki oyuk borular ise arkada kalır ki karakter net görünsün!
+	#    2-5. Gemilerde orta duvarlar dolu olduğu için önplan maskesi kapalı kalır.
 	if is_instance_valid(deck_foreground):
-		deck_foreground.visible = false
+		if theme_idx == 0:
+			deck_foreground.visible = true
+			deck_foreground.scale = bay_scale
+			deck_foreground.position = Vector2(LEGACY_DECK_WIDTH * 0.5, 324.0)
+			if deck_foreground.material is ShaderMaterial:
+				var fg_mat := (deck_foreground.material as ShaderMaterial).duplicate() as ShaderMaterial
+				fg_mat.set_shader_parameter("fg_depth_min", 0.87)
+				fg_mat.set_shader_parameter("fg_side_margin", 0.105)
+				fg_mat.set_shader_parameter("fg_floor_y_min", 0.945)
+				deck_foreground.material = fg_mat
+			var fg_mirror := deck_foreground.duplicate() as Sprite2D
+			fg_mirror.name = "DeckForegroundBay2"
+			fg_mirror.flip_h = true
+			fg_mirror.position = Vector2(LEGACY_DECK_WIDTH * 1.5, 324.0)
+			if fg_mirror.material is ShaderMaterial:
+				fg_mirror.material = (fg_mirror.material as ShaderMaterial).duplicate()
+			deck_foreground.get_parent().add_child(fg_mirror)
+			_deck_fg_mirror = fg_mirror
+		else:
+			deck_foreground.visible = false
 
 	var outer_hull := get_node_or_null("Backdrop/OuterHull") as ColorRect
 	if outer_hull:
@@ -223,16 +248,18 @@ func _setup_wide_deck() -> void:
 		outer_hull.offset_right = DECK_WIDTH + 500.0
 		outer_hull.offset_bottom = 900.0
 
-	# 3. Işıkları Bay 2'ye aynala -> her iki bölme de eşit 2.5D normal-map ışığı alır
+	# 3. Işıkları Bay 2'ye aynala ve WebGL performansı için kamera-mesafe culling listesine kaydet
 	var orig_lights: Array[PointLight2D] = []
 	for child in get_children():
 		if child is PointLight2D:
 			orig_lights.append(child as PointLight2D)
+			_deck_lights.append(child as PointLight2D)
 	for light in orig_lights:
 		var m_light := light.duplicate() as PointLight2D
 		m_light.name = light.name + "Bay2"
 		m_light.position = Vector2(DECK_WIDTH - light.position.x, light.position.y)
 		add_child(m_light)
+		_deck_lights.append(m_light)
 
 	# 4. Zemin, tavan, duvarları 2304px'e genişlet ve eski tek bölmeli platformları temizleyip
 	#    bu gemiye özel çakışmasız el yapımı 2 bölmeli platformları kur!
@@ -337,21 +364,29 @@ func _create_themed_platform(env: Node, plat_name: String, pos: Vector2, w: floa
 func _process(delta: float) -> void:
 	if is_instance_valid(player):
 		_update_camera(delta)
+		# WebGL optimizasyonu: sadece aktif kameranın görüş alanı içindeki PointLight2D ışıklarını açık tut
+		var cam_x := camera.position.x
+		for light in _deck_lights:
+			if is_instance_valid(light):
+				light.visible = absf(light.position.x - cam_x) <= 800.0
+
 		var half_deck := DECK_WIDTH * 0.5
 		var target_offset := Vector2(
 			clampf((player.global_position.x - half_deck) / half_deck, -1.0, 1.0),
 			clampf((player.global_position.y - 420.0) / 324.0, -1.0, 1.0)
 		)
 		_parallax_offset = _parallax_offset.lerp(target_offset, minf(1.0, delta * 7.0))
-		var mirror_offset := Vector2(-_parallax_offset.x, _parallax_offset.y)
-		if is_instance_valid(deck_background) and deck_background.material is ShaderMaterial:
-			(deck_background.material as ShaderMaterial).set_shader_parameter("parallax_offset", _parallax_offset)
-		if is_instance_valid(_deck_bg_mirror) and _deck_bg_mirror.material is ShaderMaterial:
-			(_deck_bg_mirror.material as ShaderMaterial).set_shader_parameter("parallax_offset", mirror_offset)
-		if is_instance_valid(deck_foreground) and deck_foreground.material is ShaderMaterial:
-			(deck_foreground.material as ShaderMaterial).set_shader_parameter("parallax_offset", _parallax_offset)
-		if is_instance_valid(_deck_fg_mirror) and _deck_fg_mirror.material is ShaderMaterial:
-			(_deck_fg_mirror.material as ShaderMaterial).set_shader_parameter("parallax_offset", mirror_offset)
+		if _parallax_offset.distance_squared_to(_last_shader_parallax) > 0.000004:
+			_last_shader_parallax = _parallax_offset
+			var mirror_offset := Vector2(-_parallax_offset.x, _parallax_offset.y)
+			if is_instance_valid(deck_background) and deck_background.material is ShaderMaterial:
+				(deck_background.material as ShaderMaterial).set_shader_parameter("parallax_offset", _parallax_offset)
+			if is_instance_valid(_deck_bg_mirror) and _deck_bg_mirror.material is ShaderMaterial:
+				(_deck_bg_mirror.material as ShaderMaterial).set_shader_parameter("parallax_offset", mirror_offset)
+			if is_instance_valid(deck_foreground) and deck_foreground.visible and deck_foreground.material is ShaderMaterial:
+				(deck_foreground.material as ShaderMaterial).set_shader_parameter("parallax_offset", _parallax_offset)
+			if is_instance_valid(_deck_fg_mirror) and _deck_fg_mirror.visible and _deck_fg_mirror.material is ShaderMaterial:
+				(_deck_fg_mirror.material as ShaderMaterial).set_shader_parameter("parallax_offset", mirror_offset)
 
 
 func is_finishing() -> bool:

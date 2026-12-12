@@ -216,8 +216,8 @@ func _setup_wide_deck() -> void:
 		deck_background.get_parent().add_child(mirror)
 		_deck_bg_mirror = mirror
 
-	# 2. 1. Gemi (The Sentinel): önplandaki yükseltilmiş çelik X-direk çubukları karakterin önünden
-	#    geçer (2.5D derinlik), aradaki oyuk borular ise arkada kalır ki karakter net görünsün!
+	# 2. 1. Gemi (The Sentinel): kırmızı ışıklı yan kirişler + X-çubuk + iç borular tek parça önplan sütunudur;
+	#    karakter ve düşmanlar bu sütunun tamamen arkasından geçer (2.5D derinlik).
 	#    2-5. Gemilerde orta duvarlar dolu olduğu için önplan maskesi kapalı kalır.
 	if is_instance_valid(deck_foreground):
 		if theme_idx == 0:
@@ -226,8 +226,8 @@ func _setup_wide_deck() -> void:
 			deck_foreground.position = Vector2(LEGACY_DECK_WIDTH * 0.5, 324.0)
 			if deck_foreground.material is ShaderMaterial:
 				var fg_mat := (deck_foreground.material as ShaderMaterial).duplicate() as ShaderMaterial
-				fg_mat.set_shader_parameter("fg_depth_min", 0.87)
-				fg_mat.set_shader_parameter("fg_side_margin", 0.105)
+				fg_mat.set_shader_parameter("fg_depth_min", 0.65)
+				fg_mat.set_shader_parameter("fg_side_margin", 0.115)
 				fg_mat.set_shader_parameter("fg_floor_y_min", 0.945)
 				deck_foreground.material = fg_mat
 			var fg_mirror := deck_foreground.duplicate() as Sprite2D

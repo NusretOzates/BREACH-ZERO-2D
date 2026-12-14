@@ -160,23 +160,28 @@ shape = SubResource("RectangleShape2D_sword")
 [node name="SwordSlashSFX" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("11_sfx_slash")
 volume_db = -5.0
+bus = &"SFX"
 
 [node name="JumpSFX" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("12_sfx_jump")
 volume_db = -7.0
+bus = &"SFX"
 
 [node name="DodgeSFX" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("13_sfx_dodge")
 volume_db = -6.0
+bus = &"SFX"
 
 [node name="LandSFX" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("14_sfx_land")
 volume_db = -9.0
+bus = &"SFX"
 
 [node name="HitSFX" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("15_sfx_hit")
 volume_db = -4.0
 max_polyphony = 4
+bus = &"SFX"
 
 [node name="SwordLight" type="PointLight2D" parent="."]
 position = Vector2(28, -44)

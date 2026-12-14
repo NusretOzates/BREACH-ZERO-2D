@@ -40,6 +40,8 @@ const LATE_MUSIC := preload("res://assets/music/fight_looped.ogg")
 const BOARDING_MUSIC := preload("res://assets/music/boarding_action.ogg")
 const FINAL_BOSS_MUSIC := preload("res://assets/music/final_boss_battle.mp3")
 const LOOP_MUSIC := preload("res://assets/music/loop_space_theme.ogg")
+const UI_CLICK_SFX := preload("res://assets/sfx/ui_click.wav")
+const UI_HOVER_SFX := preload("res://assets/sfx/ui_hover.wav")
 const WARMUP_SHADERS: Array[Shader] = [
 	preload("res://assets/shaders/boss_surface.gdshader"),
 	preload("res://assets/shaders/boarding_enemy_theme.gdshader"),
@@ -64,6 +66,10 @@ var _is_new_best: bool = false
 var _best_score_dirty: bool = false
 var _last_best_save_ms: int = 0
 var _music_muted: bool = false
+var _sfx_muted: bool = false
+var _hit_stop_active: bool = false
+var _ui_button_tweens: Dictionary = {}
+var _base_hud_offsets: Dictionary = {}
 var next_boss_index: int = 0
 var next_boss_score: int = BOSS_SCORE_GAPS[0]
 var active_boss: Boss = null
@@ -117,6 +123,8 @@ var _boarding_transition_active := false
 @onready var boss_intro_overlay: ColorRect = $OverlayHUD/BossIntroOverlay
 @onready var skip_intro_label: Label = $OverlayHUD/BossIntroOverlay/SkipLabel
 @onready var transition_fade: ColorRect = $OverlayHUD/TransitionFade
+@onready var overlay_hud: CanvasLayer = $OverlayHUD
+@onready var pause_panel: Control = $OverlayHUD/PausePanel
 
 var _current_hp_display: int = 3
 
@@ -136,6 +144,12 @@ func _ready() -> void:
 	start_language_button.pressed.connect(Locale.toggle_language)
 	_load_best_score()
 	_load_audio_settings()
+	_apply_audio_bus_states()
+	_setup_overlay_ui_polish()
+	_cache_base_hud_offsets()
+	get_viewport().size_changed.connect(_apply_safe_area_hud)
+	_apply_safe_area_hud()
+	get_tree().quit_on_go_back = false
 	Locale.language_changed.connect(_on_language_changed)
 	TouchControls.touch_state_changed.connect(_on_touch_state_changed)
 	_apply_localization()
@@ -148,6 +162,116 @@ func _ready() -> void:
 	_play_music(MENU_MUSIC)
 	start_button.grab_focus()
 	_warmup_webgl_shaders.call_deferred()
+
+
+func _setup_overlay_ui_polish() -> void:
+	# Godot 4.8 Theme Sounds + Control.offset_transform button juice for all OverlayHUD menus.
+	var ui_theme := Theme.new()
+	ui_theme.set_sound(&"pressed_sound", &"Button", UI_CLICK_SFX)
+	ui_theme.set_sound(&"hover_sound", &"Button", UI_HOVER_SFX)
+	ui_theme.set_sound(&"focus_sound", &"Button", UI_HOVER_SFX)
+	for child in overlay_hud.get_children():
+		if child is Control:
+			var ctrl := child as Control
+			if ctrl.theme == null:
+				ctrl.theme = ui_theme
+	var cards_row := upgrade_panel.get_node_or_null("CardsRow") as Control
+	if cards_row != null and cards_row.theme != null:
+		cards_row.theme.set_sound(&"pressed_sound", &"Button", UI_CLICK_SFX)
+		cards_row.theme.set_sound(&"hover_sound", &"Button", UI_HOVER_SFX)
+		cards_row.theme.set_sound(&"focus_sound", &"Button", UI_HOVER_SFX)
+	for node in overlay_hud.find_children("*", "BaseButton", true, false):
+		var btn := node as BaseButton
+		btn.offset_transform_enabled = true
+		btn.offset_transform_pivot_ratio = Vector2(0.5, 0.5)
+		btn.mouse_entered.connect(_animate_ui_button.bind(btn, Vector2(1.05, 1.05), 0.10))
+		btn.mouse_exited.connect(_animate_ui_button.bind(btn, Vector2.ONE, 0.12))
+		btn.focus_entered.connect(_animate_ui_button.bind(btn, Vector2(1.05, 1.05), 0.10))
+		btn.focus_exited.connect(_animate_ui_button.bind(btn, Vector2.ONE, 0.12))
+		btn.button_down.connect(_animate_ui_button.bind(btn, Vector2(0.95, 0.95), 0.06))
+		btn.button_up.connect(_animate_ui_button.bind(btn, Vector2(1.05, 1.05) if btn.is_hovered() or btn.has_focus() else Vector2.ONE, 0.10))
+
+
+func _animate_ui_button(btn: BaseButton, target_scale: Vector2, duration: float) -> void:
+	if not is_instance_valid(btn) or not btn.is_inside_tree():
+		return
+	var id := btn.get_instance_id()
+	var prev: Tween = _ui_button_tweens.get(id)
+	if is_instance_valid(prev):
+		prev.kill()
+	var tw := btn.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_ignore_time_scale(true)
+	tw.tween_property(btn, "offset_transform_scale", target_scale, duration).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_ui_button_tweens[id] = tw
+
+
+func _cache_base_hud_offsets() -> void:
+	_base_hud_offsets = {
+		"score": Vector2(score_label.offset_left, score_label.offset_top),
+		"health": Vector2(health_label.offset_left, health_label.offset_top),
+		"best": Vector2(best_score_label.offset_right, best_score_label.offset_top),
+		"boss_top": boss_bar_container.offset_top,
+		"warn_top": warning_label.offset_top,
+	}
+
+
+func get_safe_area_insets() -> Dictionary:
+	var zero := {"left": 0.0, "top": 0.0, "right": 0.0, "bottom": 0.0}
+	if DisplayServer.get_name() == "headless":
+		return zero
+	var safe := Rect2(DisplayServer.get_display_safe_area())
+	var screen := Vector2(DisplayServer.screen_get_size())
+	if safe.size.x <= 0.0 or safe.size.y <= 0.0 or screen.x <= 0.0 or screen.y <= 0.0:
+		return zero
+	var vp := get_viewport_rect().size
+	if vp.x <= 0.0 or vp.y <= 0.0:
+		return zero
+	var to_ui := vp / screen
+	return {
+		"left": maxf(0.0, safe.position.x * to_ui.x),
+		"top": maxf(0.0, safe.position.y * to_ui.y),
+		"right": maxf(0.0, (screen.x - safe.end.x) * to_ui.x),
+		"bottom": maxf(0.0, (screen.y - safe.end.y) * to_ui.y),
+	}
+
+
+func _apply_safe_area_hud() -> void:
+	if _base_hud_offsets.is_empty():
+		return
+	var insets := get_safe_area_insets()
+	var pad_l: float = insets["left"]
+	var pad_t: float = insets["top"]
+	var pad_r: float = insets["right"]
+	var base_score: Vector2 = _base_hud_offsets["score"]
+	var base_health: Vector2 = _base_hud_offsets["health"]
+	var base_best: Vector2 = _base_hud_offsets["best"]
+	score_label.offset_left = base_score.x + pad_l
+	score_label.offset_top = base_score.y + pad_t
+	health_label.offset_left = base_health.x + pad_l
+	health_label.offset_top = base_health.y + pad_t
+	best_score_label.offset_right = base_best.x - pad_r
+	best_score_label.offset_left = best_score_label.offset_right - 240.0
+	best_score_label.offset_top = base_best.y + pad_t
+	boss_bar_container.offset_top = float(_base_hud_offsets["boss_top"]) + pad_t
+	warning_label.offset_top = float(_base_hud_offsets["warn_top"]) + pad_t
+
+
+func trigger_hit_stop(duration: float = 0.055, slow_scale: float = 0.05) -> void:
+	if _hit_stop_active or DisplayServer.get_name() == "headless":
+		return
+	_hit_stop_active = true
+	Engine.time_scale = slow_scale
+	await get_tree().create_timer(duration, true, false, true).timeout
+	Engine.time_scale = 1.0
+	_hit_stop_active = false
+
+
+func trigger_rumble(weak: float, strong: float, duration: float, handheld_ms: int = 0) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if not Input.get_connected_joypads().is_empty():
+		Input.start_joy_vibration(0, clampf(weak, 0.0, 1.0), clampf(strong, 0.0, 1.0), duration)
+	if handheld_ms > 0 and TouchControls.is_touch_active() and (OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios")):
+		Input.vibrate_handheld(handheld_ms)
 
 
 func _warmup_webgl_shaders() -> void:
@@ -187,6 +311,8 @@ func _warmup_webgl_shaders() -> void:
 
 
 func _exit_tree() -> void:
+	Engine.time_scale = 1.0
+	_hit_stop_active = false
 	_flush_best_score(true)
 	if is_instance_valid(_pending_wreck) and not _pending_wreck.is_inside_tree():
 		_pending_wreck.free()
@@ -195,6 +321,26 @@ func _exit_tree() -> void:
 		Locale.language_changed.disconnect(_on_language_changed)
 	if TouchControls.touch_state_changed.is_connected(_on_touch_state_changed):
 		TouchControls.touch_state_changed.disconnect(_on_touch_state_changed)
+	var vp := get_viewport()
+	if vp != null and vp.size_changed.is_connected(_apply_safe_area_hud):
+		vp.size_changed.disconnect(_apply_safe_area_hud)
+
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_PAUSED:
+			_flush_best_score(true)
+			if DisplayServer.get_name() != "headless" and is_instance_valid(pause_panel) and pause_panel.has_method("open_pause_if_possible"):
+				pause_panel.open_pause_if_possible()
+		NOTIFICATION_APPLICATION_FOCUS_OUT:
+			_flush_best_score(true)
+			if DisplayServer.get_name() != "headless" and is_instance_valid(pause_panel) and pause_panel.has_method("open_pause_if_possible"):
+				pause_panel.open_pause_if_possible()
+		NOTIFICATION_WM_GO_BACK_REQUEST:
+			if start_panel.visible:
+				get_tree().quit()
+			elif is_instance_valid(pause_panel) and pause_panel.has_method("handle_back_request"):
+				pause_panel.handle_back_request()
 
 
 func _get_boss_score_gap(boss_idx: int) -> int:
@@ -251,6 +397,18 @@ func _play_music(track: AudioStream) -> void:
 	music_player.play()
 
 
+func _apply_audio_bus_states() -> void:
+	var music_bus := AudioServer.get_bus_index(&"Music")
+	if music_bus >= 0:
+		AudioServer.set_bus_mute(music_bus, _music_muted)
+	var sfx_bus := AudioServer.get_bus_index(&"SFX")
+	if sfx_bus >= 0:
+		AudioServer.set_bus_mute(sfx_bus, _sfx_muted)
+	var ui_bus := AudioServer.get_bus_index(&"UI")
+	if ui_bus >= 0:
+		AudioServer.set_bus_mute(ui_bus, _sfx_muted)
+
+
 func is_music_muted() -> bool:
 	return _music_muted
 
@@ -258,6 +416,7 @@ func is_music_muted() -> bool:
 func set_music_muted(muted: bool) -> void:
 	_music_muted = muted
 	_save_audio_settings()
+	_apply_audio_bus_states()
 	if _music_muted:
 		music_player.stop()
 	elif music_player.stream != null and not boss_intro_overlay.visible:
@@ -268,6 +427,21 @@ func set_music_muted(muted: bool) -> void:
 func toggle_music_muted() -> bool:
 	set_music_muted(not _music_muted)
 	return _music_muted
+
+
+func is_sfx_muted() -> bool:
+	return _sfx_muted
+
+
+func set_sfx_muted(muted: bool) -> void:
+	_sfx_muted = muted
+	_save_audio_settings()
+	_apply_audio_bus_states()
+
+
+func toggle_sfx_muted() -> bool:
+	set_sfx_muted(not _sfx_muted)
+	return _sfx_muted
 
 
 func play_enemy_shoot_sfx(pitch_min: float = 0.88, pitch_max: float = 1.12) -> void:
@@ -325,6 +499,7 @@ func _on_spawn_timer_timeout() -> void:
 		mini.defeated.connect(_on_enemy_defeated)
 		mini.minion_spawned.connect(_on_boss_minion_spawned)
 		add_child(mini)
+		mini.reset_physics_interpolation()
 	elif roll < mini_chance + tank_chance:
 		var tank := tank_enemy_scene.instantiate()
 		tank.global_position = _get_random_edge_position()
@@ -333,6 +508,7 @@ func _on_spawn_timer_timeout() -> void:
 		tank.speed += minf(next_boss_index * 12.0, 70.0)
 		tank.defeated.connect(_on_enemy_defeated)
 		add_child(tank)
+		tank.reset_physics_interpolation()
 	else:
 		var drone := enemy_scene.instantiate()
 		drone.global_position = _get_random_edge_position()
@@ -340,6 +516,7 @@ func _on_spawn_timer_timeout() -> void:
 		drone.speed += minf(next_boss_index * 14.0 + score * 0.08, 110.0)
 		drone.defeated.connect(_on_enemy_defeated)
 		add_child(drone)
+		drone.reset_physics_interpolation()
 
 	_update_spawn_interval()
 
@@ -466,6 +643,7 @@ func _spawn_boss_now() -> void:
 	boss.defeated.connect(_on_boss_defeated)
 	boss.minion_spawned.connect(_on_boss_minion_spawned)
 	add_child(boss)
+	boss.reset_physics_interpolation()
 
 	active_boss = boss
 	var is_final_boss := (next_boss_index % BOSS_SCORE_GAPS.size()) == (BOSS_SCORE_GAPS.size() - 1)
@@ -573,6 +751,8 @@ func _play_boarding_approach(death_position: Vector2, wreck: Node2D) -> Vector2:
 		wreck.modulate = Color(0.80, 0.74, 0.78, 1.0)
 		docking_fx = _spawn_docking_fx(death_position)
 		camera.shake(8.0)
+		trigger_hit_stop(0.075, 0.08)
+		trigger_rumble(0.55, 0.85, 0.24, 55)
 		if is_instance_valid(explosion_sfx):
 			explosion_sfx.pitch_scale = 0.88
 			explosion_sfx.play()
@@ -583,7 +763,7 @@ func _play_boarding_approach(death_position: Vector2, wreck: Node2D) -> Vector2:
 		player.set_physics_process(false)
 		player.is_dashing = false
 		player.dash_timer.stop()
-		player.scale = Vector2.ONE
+		player.ship_visual.scale = Vector2.ONE
 		player.modulate = Color.WHITE
 		player.body_collision.set_deferred("disabled", true)
 		player.hitbox.set_deferred("monitoring", false)
@@ -879,6 +1059,7 @@ func _on_pickup_spawn_timer_timeout() -> void:
 	)
 	pickup.type = (randi() % 3) as Pickup.Type
 	add_child(pickup)
+	pickup.reset_physics_interpolation()
 
 func _on_player_health_changed(new_hp: int) -> void:
 	_current_hp_display = new_hp
@@ -937,18 +1118,21 @@ func _load_audio_settings() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS_PATH) == OK:
 		_music_muted = bool(cfg.get_value("audio", "music_muted", false))
+		_sfx_muted = bool(cfg.get_value("audio", "sfx_muted", false))
 
 
 func _save_audio_settings() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(SETTINGS_PATH)
 	cfg.set_value("audio", "music_muted", _music_muted)
+	cfg.set_value("audio", "sfx_muted", _sfx_muted)
 	cfg.save(SETTINGS_PATH)
 
 
 func _on_player_damaged() -> void:
 	camera.shake(12.0)
 	hit_sfx.play()
+	trigger_rumble(0.35, 0.65, 0.16, 35)
 
 func _on_restart_pressed() -> void:
 	if _restarting:
@@ -966,11 +1150,3 @@ func _on_restart_pressed() -> void:
 	else:
 		_restarting = false
 		restart_button.disabled = false
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and event.keycode == KEY_F11:
-		var is_full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
-		DisplayServer.window_set_mode(
-			DisplayServer.WINDOW_MODE_WINDOWED if is_full else DisplayServer.WINDOW_MODE_FULLSCREEN
-		)

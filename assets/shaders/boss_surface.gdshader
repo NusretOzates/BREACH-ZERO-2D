@@ -11,6 +11,12 @@ uniform vec4 shield_color : source_color = vec4(0.35, 0.92, 1.0, 1.0);
 uniform bool flip_normal_y = true;
 uniform float normal_depth : hint_range(0.0, 3.0) = 1.2;
 
+varying vec4 v_modulate;
+
+void vertex() {
+	v_modulate = COLOR;
+}
+
 void fragment() {
 	vec4 tex = texture(TEXTURE, UV);
 	vec3 nm = texture(normal_map_tex, UV).rgb;
@@ -31,5 +37,5 @@ void fragment() {
 		rgb += shield_color.rgb * (0.35 + 1.45 * rim) * band * hit_shield * tex.a;
 	}
 
-	COLOR = vec4(rgb, tex.a);
+	COLOR = vec4(rgb * v_modulate.rgb, tex.a * v_modulate.a);
 }

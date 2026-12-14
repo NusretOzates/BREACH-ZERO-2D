@@ -221,10 +221,10 @@ visible = false
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -220.0
+offset_left = -360.0
 offset_top = 84.0
-offset_right = 220.0
-offset_bottom = 120.0
+offset_right = 360.0
+offset_bottom = 124.0
 grow_horizontal = 2
 theme_override_colors/font_color = Color(1, 0.8, 0.25, 1)
 theme_override_colors/font_outline_color = Color(0.15, 0.04, 0.02, 1)
@@ -233,6 +233,9 @@ theme_override_fonts/font = SubResource("SystemFont_hud")
 theme_override_font_sizes/font_size = 28
 text = "WARNING: BOSS INCOMING!"
 horizontal_alignment = 1
+resize_font_to_fit = true
+minimum_font_size = 16
+maximum_font_size = 28
 
 [node name="OverlayHUD" type="CanvasLayer" parent="." unique_id=1665519826]
 layer = 10
@@ -303,13 +306,13 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -135.0
-offset_top = -140.0
-offset_right = 135.0
-offset_bottom = 140.0
+offset_left = -155.0
+offset_top = -180.0
+offset_right = 155.0
+offset_bottom = 180.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 14
 
 [node name="PauseLabel" type="Label" parent="OverlayHUD/PausePanel/PauseBox" unique_id=2019063230]
 layout_mode = 2
@@ -348,7 +351,7 @@ theme_override_styles/focus = SubResource("StyleBoxFlat_btn_hover")
 text = "LANGUAGE: ENGLISH"
 
 [node name="MusicButton" type="Button" parent="OverlayHUD/PausePanel/PauseBox" unique_id=1835323574]
-custom_minimum_size = Vector2(0, 64)
+custom_minimum_size = Vector2(0, 60)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.75, 0.96, 1, 1)
 theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
@@ -359,6 +362,19 @@ theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/focus = SubResource("StyleBoxFlat_btn_hover")
 text = "MUSIC: ON"
+
+[node name="SfxButton" type="Button" parent="OverlayHUD/PausePanel/PauseBox" unique_id=1835323575]
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.96, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = SubResource("SystemFont_hud")
+theme_override_font_sizes/font_size = 24
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/focus = SubResource("StyleBoxFlat_btn_hover")
+text = "SFX: ON"
 
 [node name="ExitButton" type="Button" parent="OverlayHUD/PausePanel/PauseBox" unique_id=237245715]
 custom_minimum_size = Vector2(0, 64)
@@ -615,27 +631,33 @@ script = ExtResource("5_tbgi4")
 [node name="MusicPlayer" type="AudioStreamPlayer" parent="." unique_id=1766630675]
 process_mode = 3
 volume_db = -3.0
+bus = &"Music"
 
 [node name="ExplosionSFX" type="AudioStreamPlayer" parent="." unique_id=273464616]
 stream = ExtResource("6_explosion_sfx")
 volume_db = -4.0
 max_polyphony = 8
+bus = &"SFX"
 
 [node name="HitSFX" type="AudioStreamPlayer" parent="." unique_id=1549486877]
 stream = ExtResource("7_hit_sfx")
+bus = &"SFX"
 
 [node name="BossAlarm" type="AudioStreamPlayer" parent="." unique_id=1786772920]
 stream = ExtResource("14_boss_alarm")
 volume_db = -8.0
+bus = &"SFX"
 
 [node name="FinalBossAlarm" type="AudioStreamPlayer" parent="." unique_id=1628631655]
 stream = ExtResource("17_final_boss_alarm")
 volume_db = -7.0
+bus = &"SFX"
 
 [node name="EnemyShootSFX" type="AudioStreamPlayer" parent="." unique_id=317461513]
 stream = ExtResource("18_enemy_shoot")
 volume_db = -12.0
 max_polyphony = 6
+bus = &"SFX"
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=136088059]
 environment = SubResource("Environment_glow")

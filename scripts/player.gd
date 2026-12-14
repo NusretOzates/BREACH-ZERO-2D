@@ -87,7 +87,9 @@ var _drone_node: Node2D = null
 var _drone_angle: float = 0.0
 var _drone_fire_timer: float = 0.0
 var _emp_pulse_timer: float = 0.0
+var _using_gamepad_aim: bool = false
 
+@onready var ship_visual: Node2D = $ShipVisual
 @onready var ship_tiers: Array[Node2D] = [
 	$ShipVisual/Tier1,
 	$ShipVisual/Tier2,
@@ -123,11 +125,11 @@ func _ready() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	# 1. Read 2D movement input (keyboard + mobile virtual joystick).
-	var input_dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	# 1. Read 2D movement input (keyboard/gamepad + mobile virtual joystick).
+	var input_dir := Input.get_vector(&"move_left", &"move_right", &"move_up", &"move_down")
 	if TouchControls.move_vector.length() > 0.08:
 		input_dir = TouchControls.move_vector
-	var wants_dash := Input.is_action_just_pressed("dash") or TouchControls.consume_space_dash()
+	var wants_dash := Input.is_action_just_pressed(&"dash") or TouchControls.consume_space_dash()
 	if wants_dash and not is_dashing and dash_cooldown_timer.is_stopped():
 		_start_dash(input_dir)
 
@@ -142,7 +144,7 @@ func _physics_process(_delta: float) -> void:
 	var viewport_size := get_viewport_rect().size
 	global_position = global_position.clamp(Vector2(24, 24), viewport_size - Vector2(24, 24))
 
-	# 2. Aim & Auto-Aim Assist on mobile (or manual override via right stick); mouse cursor on PC.
+	# 2. Aim & Shoot: mobile touch auto-aim/stick, gamepad twin-stick, or PC mouse cursor.
 	var wants_shoot := false
 	if TouchControls.is_touch_active():
 		if TouchControls.aim_vector.length() > 0.14:
@@ -158,8 +160,14 @@ func _physics_process(_delta: float) -> void:
 			elif TouchControls.move_vector.length() > 0.15:
 				rotation = TouchControls.move_vector.angle()
 	else:
-		look_at(get_global_mouse_position())
-		wants_shoot = Input.is_action_pressed("shoot")
+		var joy_aim := _get_gamepad_aim_vector()
+		if joy_aim.length() > 0.25:
+			rotation = joy_aim.angle()
+			wants_shoot = true
+		else:
+			if not _using_gamepad_aim:
+				look_at(get_global_mouse_position())
+			wants_shoot = Input.is_action_pressed(&"shoot")
 
 	# 3. Fire a bullet if firing and cooldown finished.
 	if wants_shoot and shoot_timer.is_stopped():
@@ -170,10 +178,25 @@ func _physics_process(_delta: float) -> void:
 	_update_emp_pulse(_delta)
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion or event is InputEventMouseButton:
+		_using_gamepad_aim = false
+
+
+func _get_gamepad_aim_vector() -> Vector2:
+	var rx := Input.get_joy_axis(0, JOY_AXIS_RIGHT_X)
+	var ry := Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y)
+	var v := Vector2(rx, ry)
+	if v.length() > 0.25:
+		_using_gamepad_aim = true
+		return v.normalized()
+	return Vector2.ZERO
+
+
 func _find_nearest_enemy() -> Node2D:
 	var best: Node2D = null
 	var best_dist_sq := INF
-	for node in get_tree().get_nodes_in_group("enemies"):
+	for node in get_tree().get_nodes_in_group(&"enemies"):
 		if not is_instance_valid(node) or node.is_queued_for_deletion() or not (node is Node2D):
 			continue
 		var enemy := node as Node2D
@@ -188,7 +211,7 @@ func _start_dash(input_dir: Vector2) -> void:
 	body_collision.disabled = true
 	# If standing still, dash in the direction the ship is aiming!
 	dash_direction = input_dir.normalized() if input_dir != Vector2.ZERO else Vector2.RIGHT.rotated(rotation)
-	scale = Vector2(1.4, 0.7)
+	ship_visual.scale = Vector2(1.4, 0.7)
 	_refresh_modulate()
 	dash_timer.start()
 
@@ -200,7 +223,7 @@ func _on_dash_ended() -> void:
 	is_dashing = false
 	if visible:
 		body_collision.disabled = false
-	scale = Vector2.ONE
+	ship_visual.scale = Vector2.ONE
 	_refresh_modulate()
 	dash_cooldown_timer.start()
 	_check_overlapping_hazards()
@@ -213,7 +236,7 @@ func set_space_active(active: bool) -> void:
 	if not active:
 		is_dashing = false
 		dash_timer.stop()
-		scale = Vector2.ONE
+		ship_visual.scale = Vector2.ONE
 		velocity = Vector2.ZERO
 	if is_instance_valid(_drone_node):
 		_drone_node.visible = active and float(SHIP_TIERS[current_tier]["drone_interval"]) > 0.0
@@ -240,7 +263,7 @@ func _shoot() -> void:
 		return
 
 	var aim_dir := Vector2.RIGHT.rotated(rotation)
-	if not TouchControls.is_touch_active():
+	if not TouchControls.is_touch_active() and not _using_gamepad_aim:
 		var delta_mouse := get_global_mouse_position() - global_position
 		if delta_mouse.length_squared() > 0.001:
 			aim_dir = delta_mouse.normalized()
@@ -293,6 +316,7 @@ func _spawn_projectile(
 		projectile.ricochet_left = bonus_ricochet
 
 	get_tree().current_scene.add_child(projectile)
+	projectile.reset_physics_interpolation()
 
 
 func _on_hitbox_body_entered(body: Node2D) -> void:
@@ -361,10 +385,10 @@ func evolve_to_tier(new_tier: int) -> void:
 	if is_instance_valid(ship_upgrade_sfx):
 		ship_upgrade_sfx.play()
 
-	# 1. Enerji toplama (charge-up) ve parlama
+	# 1. Enerji toplama (charge-up) ve parlama (sadece görsel alt düğümü ölçekle, çarpışma şeklini değil)
 	_spawn_evolution_ring(Color(0.32, 0.95, 1.0, 0.95), 54.0, 12.0, 0.24)
 	var charge_tw := create_tween().set_parallel(true)
-	charge_tw.tween_property(self, "scale", Vector2(0.80, 0.80), 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	charge_tw.tween_property(ship_visual, "scale", Vector2(0.80, 0.80), 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	charge_tw.tween_property(self, "modulate", Color(2.3, 2.8, 3.3, 1.0), 0.22)
 	await charge_tw.finished
 	if not is_inside_tree():
@@ -372,7 +396,7 @@ func evolve_to_tier(new_tier: int) -> void:
 
 	# 2. Yeni gemi görünümüne ve statlarına geçiş + şok dalgası + kıvılcım patlaması
 	_apply_ship_tier_stats(new_tier)
-	scale = Vector2(1.42, 1.42)
+	ship_visual.scale = Vector2(1.42, 1.42)
 	modulate = Color(3.2, 3.0, 2.3, 1.0)
 	_spawn_evolution_ring(Color(1.0, 0.86, 0.32, 1.0), 16.0, 96.0, 0.42)
 	_spawn_evolution_ring(Color(0.35, 0.96, 1.0, 0.9), 12.0, 68.0, 0.34)
@@ -380,7 +404,7 @@ func evolve_to_tier(new_tier: int) -> void:
 
 	# 3. Elastik geri oturma
 	var settle_tw := create_tween().set_parallel(true)
-	settle_tw.tween_property(self, "scale", Vector2.ONE, 0.44).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	settle_tw.tween_property(ship_visual, "scale", Vector2.ONE, 0.44).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	settle_tw.tween_property(self, "modulate", Color.WHITE, 0.36).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	await settle_tw.finished
 	if not is_inside_tree():

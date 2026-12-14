@@ -34,6 +34,7 @@ fill_from = Vector2(0.5, 0.5)
 fill_to = Vector2(0.5, 0)
 
 [node name="Player" type="CharacterBody2D" unique_id=1500817077]
+motion_mode = 1
 script = ExtResource("1_player")
 bullet_scene = ExtResource("2_bullet")
 rocket_scene = ExtResource("5_rocket")
@@ -132,6 +133,7 @@ shape = SubResource("CircleShape2D_hitbox")
 stream = ExtResource("3_qhqgy")
 volume_db = -6.367
 max_polyphony = 8
+bus = &"SFX"
 
 [node name="DashTimer" type="Timer" parent="." unique_id=619543344]
 wait_time = 0.155
@@ -152,11 +154,14 @@ one_shot = true
 stream = ExtResource("7_rocket_shot")
 volume_db = -7.0
 max_polyphony = 4
+bus = &"SFX"
 
 [node name="PickupSFX" type="AudioStreamPlayer" parent="." unique_id=1949471922]
 stream = ExtResource("4_pickup_sfx")
 volume_db = -4.0
+bus = &"SFX"
 
 [node name="ShipUpgradeSFX" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("14_upgrade_sfx")
 volume_db = -3.0
+bus = &"SFX"

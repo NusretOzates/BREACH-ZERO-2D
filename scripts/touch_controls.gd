@@ -47,6 +47,7 @@ var _rotation_title: Label
 var _rotation_body: Label
 var _paused_before_rotation := false
 var _has_mobile_pointer := false
+var _last_orientation_vp := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -223,7 +224,10 @@ func _update_visibility() -> void:
 
 
 func _process(_delta: float) -> void:
-	_update_orientation()
+	var cur_vp := get_viewport().get_visible_rect().size
+	if cur_vp != _last_orientation_vp:
+		_last_orientation_vp = cur_vp
+		_update_orientation()
 	var should_show := is_touch_active() and mode != Mode.HIDDEN and not get_tree().paused
 	if _draw_layer.visible != should_show:
 		if not should_show:
@@ -232,24 +236,44 @@ func _process(_delta: float) -> void:
 		_draw_layer.queue_redraw()
 
 
+func _get_safe_insets(vp: Vector2) -> Dictionary:
+	var zero := {"left": 0.0, "top": 0.0, "right": 0.0, "bottom": 0.0}
+	if DisplayServer.get_name() == "headless":
+		return zero
+	var safe := Rect2(DisplayServer.get_display_safe_area())
+	var screen := Vector2(DisplayServer.screen_get_size())
+	if safe.size.x <= 0.0 or safe.size.y <= 0.0 or screen.x <= 0.0 or screen.y <= 0.0:
+		return zero
+	var to_ui := vp / screen
+	return {
+		"left": maxf(0.0, safe.position.x * to_ui.x),
+		"top": maxf(0.0, safe.position.y * to_ui.y),
+		"right": maxf(0.0, (screen.x - safe.end.x) * to_ui.x),
+		"bottom": maxf(0.0, (screen.y - safe.end.y) * to_ui.y),
+	}
+
+
 func _rebuild_layout() -> void:
 	var vp := get_viewport().get_visible_rect().size
 	if vp.x <= 0 or vp.y <= 0:
 		vp = Vector2(1152, 648)
 
-	var pad_x := maxf(36.0, vp.x * 0.04)
-	var pad_y := maxf(30.0, vp.y * 0.05)
+	var insets := _get_safe_insets(vp)
+	var pad_l := maxf(36.0, vp.x * 0.04) + float(insets["left"])
+	var pad_r := maxf(36.0, vp.x * 0.04) + float(insets["right"])
+	var pad_t := float(insets["top"])
+	var pad_y := maxf(30.0, vp.y * 0.05) + float(insets["bottom"])
 	_stick_radius = clampf(minf(vp.x, vp.y) * 0.105, 54.0, 74.0)
 	_knob_radius = _stick_radius * 0.42
 
-	_move_home = Vector2(pad_x + _stick_radius + 26.0, vp.y - pad_y - _stick_radius - 12.0)
+	_move_home = Vector2(pad_l + _stick_radius + 26.0, vp.y - pad_y - _stick_radius - 12.0)
 	if _move_finger == -1:
 		_move_center = _move_home
-	_aim_center = Vector2(vp.x - pad_x - _stick_radius - 26.0, vp.y - pad_y - _stick_radius - 12.0)
+	_aim_center = Vector2(vp.x - pad_r - _stick_radius - 26.0, vp.y - pad_y - _stick_radius - 12.0)
 
 	_buttons.clear()
 	# Pause butonu: Boss HP barı veya DeckLabel ile çakışmaması için sol üst HP'nin altında
-	var pause_pos := Vector2(70.0, 128.0) if mode == Mode.SPACE else Vector2(70.0, 95.0)
+	var pause_pos := Vector2(70.0 + float(insets["left"]), (128.0 if mode == Mode.SPACE else 95.0) + pad_t)
 	_buttons["pause"] = {
 		"pos": pause_pos,
 		"radius": 34.0,
@@ -270,11 +294,11 @@ func _rebuild_layout() -> void:
 			"tap_only": true,
 		}
 	elif mode == Mode.BOARDING:
-		var right_x := vp.x - pad_x - 48.0
+		var right_x := vp.x - pad_r - 48.0
 		var right_y := vp.y - BOARDING_CONTROL_HEIGHT * 0.5
 		_stick_radius = 47.0
 		_knob_radius = 20.0
-		_move_home = Vector2(pad_x + 62.0, right_y - 3.0)
+		_move_home = Vector2(pad_l + 62.0, right_y - 3.0)
 		if _move_finger == -1:
 			_move_center = _move_home
 		_buttons["slash"] = {
@@ -317,8 +341,8 @@ func _input(event: InputEvent) -> void:
 			touch_state_changed.emit(is_touch_active())
 			get_viewport().set_input_as_handled()
 			return
-		# Gerçek klavye tuşu basıldığında dokunmatik modu (F9 zorlaması yoksa) kapat
-		if touch_detected and not _has_mobile_pointer and not force_show_desktop and event.device >= 0:
+		# Gerçek klavye tuşu basıldığında dokunmatik modu (F9 zorlaması yoksa) kapat (4.7+ DEVICE_ID_EMULATION kontrolü)
+		if touch_detected and not _has_mobile_pointer and not force_show_desktop and event.device != InputEvent.DEVICE_ID_EMULATION:
 			touch_detected = false
 			_release_all_inputs()
 			_update_orientation()

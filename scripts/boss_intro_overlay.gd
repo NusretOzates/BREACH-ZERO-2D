@@ -62,6 +62,13 @@ func _input(event: InputEvent) -> void:
 		is_skip_click = mouse_event.pressed and mouse_event.button_index == MOUSE_BUTTON_LEFT
 	elif event is InputEventScreenTouch:
 		is_skip_click = (event as InputEventScreenTouch).pressed
+	elif event is InputEventJoypadButton:
+		var jb := event as InputEventJoypadButton
+		is_skip_click = jb.pressed and (
+			jb.button_index == JOY_BUTTON_A
+			or jb.button_index == JOY_BUTTON_B
+			or jb.button_index == JOY_BUTTON_START
+		)
 
 	if is_skip_key or is_skip_click:
 		get_viewport().set_input_as_handled()

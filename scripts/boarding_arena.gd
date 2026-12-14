@@ -154,6 +154,7 @@ var _deck_bg_mirror: Sprite2D = null
 var _deck_fg_mirror: Sprite2D = null
 var _deck_lights: Array[PointLight2D] = []
 var _last_shader_parallax: Vector2 = Vector2(999.0, 999.0)
+var _base_hud_offsets: Dictionary = {}
 
 @onready var camera: Camera2D = $Camera2D
 @onready var deck_background: Sprite2D = $Backdrop/DeckBackground
@@ -180,6 +181,16 @@ func _ready() -> void:
 	camera.position = _desktop_camera_position
 	for label: Label in [deck_label, hp_label, hostiles_label]:
 		_desktop_hud_font_sizes.append(label.get_theme_font_size("font_size"))
+	_base_hud_offsets = {
+		"hp_left": hp_label.offset_left,
+		"hp_top": hp_label.offset_top,
+		"deck_top": deck_label.offset_top,
+		"hostiles_right": hostiles_label.offset_right,
+		"hostiles_top": hostiles_label.offset_top,
+	}
+	controls_hint.resize_font_to_fit = true
+	controls_hint.minimum_font_size = 10
+	controls_hint.maximum_font_size = 14
 	status_banner.visible = false
 	_spawn_player()
 	_spawn_enemies()
@@ -375,7 +386,7 @@ func _process(delta: float) -> void:
 			clampf((player.global_position.x - half_deck) / half_deck, -1.0, 1.0),
 			clampf((player.global_position.y - 420.0) / 324.0, -1.0, 1.0)
 		)
-		_parallax_offset = _parallax_offset.lerp(target_offset, minf(1.0, delta * 7.0))
+		_parallax_offset = _parallax_offset.lerp(target_offset, 1.0 - exp(-7.0 * delta))
 		if _parallax_offset.distance_squared_to(_last_shader_parallax) > 0.000004:
 			_last_shader_parallax = _parallax_offset
 			var mirror_offset := Vector2(-_parallax_offset.x, _parallax_offset.y)
@@ -418,6 +429,7 @@ func _spawn_player() -> void:
 	player.health_changed.connect(_on_player_health_changed)
 	player.died.connect(_on_player_died)
 	add_child(player)
+	player.reset_physics_interpolation()
 	_hp_current = player.hp
 	_hp_max = player.max_hp
 
@@ -465,6 +477,7 @@ func _spawn_enemies() -> void:
 		enemy.damaged.connect(_on_enemy_damaged)
 		enemy.defeated.connect(_on_enemy_defeated)
 		add_child(enemy)
+		enemy.reset_physics_interpolation()
 		_enemies_remaining += 1
 
 
@@ -554,7 +567,27 @@ func _update_touch_framing() -> void:
 	var hud_labels: Array[Label] = [deck_label, hp_label, hostiles_label]
 	for i in hud_labels.size():
 		hud_labels[i].add_theme_font_size_override("font_size", 26 if touch else _desktop_hud_font_sizes[i])
+	_apply_safe_area_hud()
+	camera.reset_physics_interpolation()
 	camera.force_update_scroll()
+
+
+func _apply_safe_area_hud() -> void:
+	if _base_hud_offsets.is_empty():
+		return
+	var insets := {"left": 0.0, "top": 0.0, "right": 0.0}
+	var main_node := get_tree().current_scene
+	if main_node != null and main_node.has_method("get_safe_area_insets"):
+		insets = main_node.get_safe_area_insets()
+	var pad_l := float(insets.get("left", 0.0))
+	var pad_t := float(insets.get("top", 0.0))
+	var pad_r := float(insets.get("right", 0.0))
+	hp_label.offset_left = float(_base_hud_offsets["hp_left"]) + pad_l
+	hp_label.offset_top = float(_base_hud_offsets["hp_top"]) + pad_t
+	deck_label.offset_top = float(_base_hud_offsets["deck_top"]) + pad_t
+	hostiles_label.offset_right = float(_base_hud_offsets["hostiles_right"]) - pad_r
+	hostiles_label.offset_left = hostiles_label.offset_right - 196.0
+	hostiles_label.offset_top = float(_base_hud_offsets["hostiles_top"]) + pad_t
 
 
 func _clamped_camera_x(target_x: float) -> float:
@@ -567,7 +600,7 @@ func _clamped_camera_x(target_x: float) -> float:
 func _update_camera(delta: float) -> void:
 	var target_x := _clamped_camera_x(player.global_position.x)
 	if delta > 0.0:
-		camera.position.x = lerpf(camera.position.x, target_x, minf(1.0, delta * 7.5))
+		camera.position.x = lerpf(camera.position.x, target_x, 1.0 - exp(-7.5 * delta))
 	else:
 		camera.position.x = target_x
 

@@ -81,28 +81,28 @@ func _physics_process(delta: float) -> void:
 
 	_update_timers(delta)
 
-	var input_dir := Input.get_axis("move_left", "move_right")
+	var input_dir := Input.get_axis(&"move_left", &"move_right")
 	if input_dir != 0.0 and not _is_dodging and not _is_attacking:
 		facing_dir = 1 if input_dir > 0.0 else -1
 		_apply_facing()
 
 	# Zıplama isteğini kısa süreliğine tamponla (Jump Buffer)
-	if Input.is_action_just_pressed("jump"):
-		if Input.is_action_pressed("move_down") and is_on_floor() and global_position.y < 520.0:
+	if Input.is_action_just_pressed(&"jump"):
+		if Input.is_action_pressed(&"move_down") and is_on_floor() and global_position.y < 520.0:
 			position.y += 2.0
 		else:
 			_jump_buffer_timer = jump_buffer_time
 
-	# Ctrl veya mobil DODGE butonu ile Dodge başlat (3. vuruş toparlanmasını da iptal eder - dodge cancel!)
-	var wants_dodge := Input.is_action_just_pressed("dodge") or TouchControls.consume_boarding_dodge()
+	# Ctrl, Gamepad veya mobil DODGE butonu ile Dodge başlat (3. vuruş toparlanmasını da iptal eder - dodge cancel!)
+	var wants_dodge := Input.is_action_just_pressed(&"dodge") or TouchControls.consume_boarding_dodge()
 	if wants_dodge and _can_dodge():
 		if _is_attacking:
 			_end_attack()
 		_attack_cooldown_timer = 0.0
 		_start_dodge(input_dir)
 
-	# Sol Tık veya J ile 3'lü Kılıç Kombosu
-	var wants_attack := TouchControls.consume_boarding_attack() or Input.is_key_pressed(KEY_J) if TouchControls.is_touch_active() else Input.is_action_just_pressed("attack")
+	# Sol Tık, J, Gamepad veya mobil SLASH ile 3'lü Kılıç Kombosu
+	var wants_attack := (TouchControls.consume_boarding_attack() or Input.is_key_pressed(KEY_J)) if TouchControls.is_touch_active() else Input.is_action_just_pressed(&"attack")
 	if wants_attack and _can_attack():
 		_start_attack()
 
@@ -125,7 +125,7 @@ func _physics_process(delta: float) -> void:
 			_apply_squash_stretch(Vector2(0.84, 1.18))
 			_play_sfx(jump_sfx)
 
-		if Input.is_action_just_released("jump") and velocity.y < 0.0:
+		if Input.is_action_just_released(&"jump") and velocity.y < 0.0:
 			velocity.y *= 0.5
 
 	move_and_slide()
@@ -247,6 +247,14 @@ func _on_sword_hitbox_body_entered(body: Node) -> void:
 		body.take_damage(dmg, float(facing_dir), is_finisher or is_crit)
 		hit_sfx.pitch_scale = randf_range(1.22, 1.34) if is_crit else randf_range(0.90, 1.06)
 		hit_sfx.play()
+		var main_node := get_tree().current_scene
+		if is_crit or is_finisher:
+			if main_node and main_node.has_method("trigger_hit_stop"):
+				main_node.trigger_hit_stop(0.060 if is_finisher else 0.045, 0.05)
+			if main_node and main_node.has_method("trigger_rumble"):
+				main_node.trigger_rumble(0.45, 0.70 if is_finisher else 0.50, 0.14, 30)
+		elif main_node and main_node.has_method("trigger_rumble"):
+			main_node.trigger_rumble(0.20, 0.0, 0.07, 14)
 
 
 func _spawn_crit_popup(world_pos: Vector2) -> void:
@@ -312,12 +320,12 @@ func _spawn_dodge_ghost_tick(delta: float) -> void:
 
 
 func _update_visuals(delta: float, input_dir: float) -> void:
-	visual.scale = visual.scale.lerp(Vector2.ONE, minf(1.0, delta * 14.0))
+	var blend := 1.0 - exp(-14.0 * delta)
+	visual.scale = visual.scale.lerp(Vector2.ONE, blend)
 
 	if sword_light:
 		var target_energy := (3.1 if _combo_step == 3 else 2.4) if _is_attacking else (1.55 if _is_dodging else 1.0)
 		var target_scale := (3.4 if _combo_step == 3 else 2.8) if _is_attacking else (2.3 if _is_dodging else 2.0)
-		var blend := minf(1.0, delta * 14.0)
 		sword_light.energy = lerpf(sword_light.energy, target_energy, blend)
 		sword_light.texture_scale = lerpf(sword_light.texture_scale, target_scale, blend)
 
@@ -366,6 +374,9 @@ func take_damage(amount: int, knockback_dir: float = 0.0) -> void:
 	hp = maxi(0, hp - amount)
 	_hurt_invuln_timer = hurt_invincibility_time
 	health_changed.emit(hp, max_hp)
+	var main_node := get_tree().current_scene
+	if main_node and main_node.has_method("trigger_rumble"):
+		main_node.trigger_rumble(0.40, 0.70, 0.16, 35)
 
 	if knockback_dir != 0.0:
 		velocity.x = signf(knockback_dir) * 260.0

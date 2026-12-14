@@ -7,6 +7,7 @@
 radius = 24.0
 
 [node name="TankEnemy" type="CharacterBody2D" groups=["enemies"]]
+motion_mode = 1
 script = ExtResource("1_enemy")
 speed = 95.0
 max_hp = 2

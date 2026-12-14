@@ -501,6 +501,7 @@ func _process_blink(delta: float, burst_after: bool) -> bool:
 		_blink_telegraph_timer = -1.0
 		_clear_blink_marker()
 		global_position = _blink_target
+		reset_physics_interpolation()
 		if burst_after:
 			_fire_ring(8, 265.0)
 		return false

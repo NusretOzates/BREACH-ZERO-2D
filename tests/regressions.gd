@@ -32,6 +32,7 @@ func _run() -> void:
 	_main.pickup_spawn_timer.stop()
 	_check_dash()
 	_check_weapon_progression_and_overclock()
+	_check_godot48_upgrades()
 	await _check_boarding_transitions()
 	await _check_mobile_layout()
 	print("Regression checks complete. Failures: %d" % _failures)
@@ -69,7 +70,61 @@ func _check_dash() -> void:
 	var direction := Vector2(0.3, 0.4)
 	_main.player._start_dash(direction)
 	_check(_main.player.dash_direction.is_equal_approx(direction.normalized()), "Partial joystick input reduced dash speed.")
+	_check(_main.player.scale.is_equal_approx(Vector2.ONE), "Space dash scaled physics body instead of ShipVisual.")
+	_check(not _main.player.ship_visual.scale.is_equal_approx(Vector2.ONE), "Space dash did not squash-stretch ShipVisual.")
 	_main.player._on_dash_ended()
+	_check(_main.player.ship_visual.scale.is_equal_approx(Vector2.ONE), "Space dash did not restore ShipVisual scale.")
+
+
+func _check_godot48_upgrades() -> void:
+	# 1. Physics interpolation & floating motion mode on Space CharacterBody2Ds
+	_check(bool(ProjectSettings.get_setting("physics/common/physics_interpolation", false)), "2D physics interpolation is not enabled.")
+	_check(_main.player.motion_mode == CharacterBody2D.MOTION_MODE_FLOATING, "Space player should use MOTION_MODE_FLOATING.")
+
+	# 2. Audio buses, Master HardLimiter & SFX mute persistence
+	var master_idx := AudioServer.get_bus_index(&"Master")
+	var music_idx := AudioServer.get_bus_index(&"Music")
+	var sfx_idx := AudioServer.get_bus_index(&"SFX")
+	var ui_idx := AudioServer.get_bus_index(&"UI")
+	_check(music_idx >= 0 and sfx_idx >= 0 and ui_idx >= 0, "Missing Music/SFX/UI audio buses.")
+	_check(AudioServer.get_bus_effect_count(master_idx) > 0 and AudioServer.get_bus_effect(master_idx, 0) is AudioEffectHardLimiter, "Master bus is missing AudioEffectHardLimiter.")
+	_main.set_sfx_muted(true)
+	_check(_main.is_sfx_muted() and AudioServer.is_bus_mute(sfx_idx) and AudioServer.is_bus_mute(ui_idx), "SFX mute did not mute SFX and UI buses.")
+	var saved := ConfigFile.new()
+	_check(saved.load(Locale.SETTINGS_PATH) == OK and bool(saved.get_value("audio", "sfx_muted", false)), "SFX mute did not persist in settings.cfg.")
+	_main.set_sfx_muted(false)
+	_check(not AudioServer.is_bus_mute(sfx_idx), "SFX unmute did not restore SFX bus.")
+
+	# 3. Zero-allocation pre-built plasma bullet visuals
+	var b := (_main.player.bullet_scene as PackedScene).instantiate()
+	var child_count_before := b.get_child_count()
+	b.configure_visual(Color(1.0, 0.62, 0.12, 1.0), 1.18)
+	_check(b.get_child_count() == child_count_before, "Tier 2+ bullet dynamically allocated extra nodes instead of using prebuilt PlasmaOuter/PlasmaCore.")
+	var outer := b.get_node_or_null("PlasmaOuter") as CanvasItem
+	_check(outer != null and outer.visible, "Prebuilt PlasmaOuter was not shown for plasma bullet.")
+	b.free()
+
+	# 4. Trauma camera shake stays stable under large delta spikes
+	_main.camera.shake(12.0)
+	_main.camera._process(0.25)
+	_check(_main.camera.shake_strength >= 0.0, "Camera shake overshot negative on lag spike.")
+	for _i in range(10):
+		_main.camera._process(0.25)
+	_check(_main.camera.offset.is_equal_approx(Vector2.ZERO), "Camera shake did not settle back to Vector2.ZERO.")
+
+	# 5. Godot 4.8 UI Theme Sounds & offset_transform button juice
+	_check(_main.start_button.offset_transform_enabled, "OverlayHUD buttons do not have 4.8 offset_transform_enabled.")
+	var start_theme: Theme = _main.start_panel.theme
+	_check(start_theme != null and start_theme.has_sound(&"pressed_sound", &"Button"), "OverlayHUD is missing 4.8 Button pressed_sound theme item.")
+
+	# 6. Gamepad bindings registered on core actions
+	for act: StringName in [&"move_left", &"shoot", &"dash", &"jump", &"dodge", &"attack"]:
+		var has_joy := false
+		for ev in InputMap.action_get_events(act):
+			if ev is InputEventJoypadButton or ev is InputEventJoypadMotion:
+				has_joy = true
+				break
+		_check(has_joy, "Action '%s' is missing a gamepad binding." % act)
 
 
 func _check_weapon_progression_and_overclock() -> void:

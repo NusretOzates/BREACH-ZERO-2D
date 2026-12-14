@@ -67,6 +67,14 @@ const TRANSLATIONS: Dictionary = {
 		"en": "MUSIC: OFF",
 		"tr": "MÜZİK: KAPALI",
 	},
+	"sfx_on": {
+		"en": "SFX: ON",
+		"tr": "SES EFEKTİ: AÇIK",
+	},
+	"sfx_off": {
+		"en": "SFX: OFF",
+		"tr": "SES EFEKTİ: KAPALI",
+	},
 	"exit_game": {
 		"en": "EXIT GAME",
 		"tr": "OYUNDAN ÇIK",

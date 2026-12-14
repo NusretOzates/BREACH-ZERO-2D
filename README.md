@@ -4,8 +4,8 @@
 
 A 2D arcade space shooter paired with side-scrolling enemy warship boarding combat, built with **Godot 4.8** (GDScript, GL Compatibility).
 
-- **Play online:** Available on itch.io *(add your itch.io link here)*
-- **3D companion edition:** *(add your BREACH ZERO 3D repo link here)*
+- **Play online:** [nusretozates.itch.io/breach-zero](https://nusretozates.itch.io/breach-zero)
+- **3D companion edition:** [BREACH-ZERO-3D](https://github.com/NusretOzates/BREACH-ZERO-3D)
 - **Türkçe dokümantasyon:** [docs/README.md](docs/README.md)
 
 ---

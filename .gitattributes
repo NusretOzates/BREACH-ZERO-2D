@@ -10,6 +10,7 @@
 *.uid text
 *.md text
 *.py text
+*.gdshader text
 
 # Explicit binary assets
 *.png binary

@@ -12,6 +12,17 @@ mono_crash.*.json
 # Raw source media (keep .ogv used by Godot)
 assets/videos/*.mp4
 
+# Separate 3D repo & local scratch folders
+breach_zero_3d/
+blender_3d/
+
+# Python / Blender temp artifacts
+__pycache__/
+*.pyc
+*.pyo
+*.blend1
+*.blend2
+
 # OS / Editor artifacts
 .DS_Store
 Thumbs.db

@@ -1,6 +1,13 @@
 extends Node
+## Automated headless regression test suite for BREACH ZERO.
+## Boots Main in an isolated temporary APPDATA directory and verifies persistence,
+## progression, Godot 4.8 upgrades, input/pause safety, space & boarding fixes, and mobile layout.
 
 const MAIN_SCENE := preload("res://scenes/main.tscn")
+const ENEMY_SCENE := preload("res://scenes/enemy.tscn")
+const ENEMY_BULLET_SCENE := preload("res://scenes/enemy_bullet.tscn")
+const PICKUP_SCENE := preload("res://scenes/pickup.tscn")
+const PLAYER_SCENE := preload("res://scenes/player.tscn")
 
 var _failures: int = 0
 var _main := MAIN_SCENE.instantiate() as Node2D
@@ -19,13 +26,14 @@ func _run() -> void:
 		get_tree().quit(1)
 		return
 
-	get_tree().create_timer(15.0).timeout.connect(func() -> void:
+	get_tree().create_timer(20.0).timeout.connect(func() -> void:
 		push_error("Regression tests timed out.")
 		get_tree().quit(1)
 	)
 	_check_settings()
 	get_tree().root.add_child(_main)
 	get_tree().current_scene = _main
+	await _check_start_button_up_scale()
 	_check_score_gaps()
 	_main._on_start_pressed()
 	_main.spawn_timer.stop()
@@ -33,6 +41,8 @@ func _run() -> void:
 	_check_dash()
 	_check_weapon_progression_and_overclock()
 	_check_godot48_upgrades()
+	_check_ui_and_input_hardening()
+	await _check_space_combat_fixes()
 	await _check_boarding_transitions()
 	await _check_mobile_layout()
 	print("Regression checks complete. Failures: %d" % _failures)
@@ -158,9 +168,143 @@ func _check_weapon_progression_and_overclock() -> void:
 	p._update_shoot_cooldown()
 
 
+func _check_start_button_up_scale() -> void:
+	# S-1: button_up must evaluate hover/focus dynamically rather than capturing Vector2.ONE in _ready().
+	_main.start_button.grab_focus()
+	_main.start_button.button_down.emit()
+	_main.start_button.button_up.emit()
+	await get_tree().create_timer(0.14, true).timeout
+	_check(_main.start_button.offset_transform_scale.is_equal_approx(Vector2(1.05, 1.05)), "Focused UI button did not return to 1.05 scale on button_up (S-1).")
+
+
+func _check_ui_and_input_hardening() -> void:
+	var pause_panel: Control = _main.get_node("OverlayHUD/PausePanel")
+
+	# U-1: Gamepad B (dodge) must NOT pause during gameplay; Start opens pause; B resumes when open.
+	var joy_b := InputEventJoypadButton.new()
+	joy_b.button_index = JOY_BUTTON_B
+	joy_b.pressed = true
+	pause_panel._unhandled_input(joy_b)
+	_check(not get_tree().paused and not pause_panel.visible, "Gamepad B (dodge) paused gameplay (U-1).")
+
+	var joy_start := InputEventJoypadButton.new()
+	joy_start.button_index = JOY_BUTTON_START
+	joy_start.pressed = true
+	pause_panel._unhandled_input(joy_start)
+	_check(get_tree().paused and pause_panel.visible, "Gamepad Start failed to open pause menu (U-1).")
+
+	# U-2: Resuming pause must release held overlapping gameplay actions.
+	Input.action_press(&"dash")
+	Input.action_press(&"attack")
+	pause_panel._unhandled_input(joy_b)
+	_check(not get_tree().paused and not pause_panel.visible, "Gamepad B failed to close open pause menu (U-1).")
+	_check(not Input.is_action_pressed(&"dash") and not Input.is_action_pressed(&"attack"), "Unpausing PauseMenu leaked held gameplay actions (U-2).")
+
+	# U-3: PauseMenu must not unpause external pause states (e.g. post-boss-intro frame window).
+	get_tree().paused = true
+	_try_pause()
+	_check(get_tree().paused and not pause_panel.visible, "PauseMenu toggled an external pause state (U-3).")
+	get_tree().paused = false
+
+	# U-4 & U-10: BossIntroOverlay routes audio to SFX bus and disconnects TouchControls on _exit_tree().
+	_check(_main.boss_intro_overlay.video_player.bus == &"SFX", "BossIntroOverlay VideoPlayer is not routed to the SFX bus (U-10).")
+	var tmp_intro := _main.boss_intro_overlay.duplicate() as Control
+	_main.overlay_hud.add_child(tmp_intro)
+	var cb := Callable(tmp_intro, "_on_orientation_block_changed")
+	_check(TouchControls.orientation_block_changed.is_connected(cb), "BossIntroOverlay did not connect orientation_block_changed.")
+	_main.overlay_hud.remove_child(tmp_intro)
+	_check(not TouchControls.orientation_block_changed.is_connected(cb), "BossIntroOverlay leaked TouchControls signal after _exit_tree() (U-4).")
+	tmp_intro.free()
+
+	# U-6: TouchControls must not pin the 4K rotation backdrop texture while unblocked.
+	_check(TouchControls._rotation_backdrop != null and TouchControls._rotation_backdrop.texture == null, "TouchControls pinned rotation backdrop texture while hidden (U-6).")
+
+
+func _check_space_combat_fixes() -> void:
+	# S-6: Space physics layer separation (layer 6 = 32 space_player, layer 7 = 64 space_enemy) & monitorable=false.
+	_check(_main.player.collision_layer == 32 and _main.player.collision_mask == 96, "Space Player has wrong physics layer/mask (S-6).")
+	_check(_main.player.hitbox.collision_layer == 0 and _main.player.hitbox.collision_mask == 64 and not _main.player.hitbox.monitorable, "Space Player Hitbox has wrong layer/mask/monitorable (S-6).")
+	var tmp_enemy := ENEMY_SCENE.instantiate() as Enemy
+	_check(tmp_enemy.collision_layer == 64 and tmp_enemy.collision_mask == 96, "Space Enemy has wrong physics layer/mask (S-6).")
+	tmp_enemy.free()
+	var tmp_bullet := (_main.player.bullet_scene as PackedScene).instantiate() as Bullet
+	_check(tmp_bullet.collision_layer == 0 and tmp_bullet.collision_mask == 64 and not tmp_bullet.monitorable, "Player Bullet has wrong layer/mask/monitorable (S-6).")
+	tmp_bullet.free()
+	var tmp_ebullet := ENEMY_BULLET_SCENE.instantiate() as EnemyBullet
+	_check(tmp_ebullet.collision_layer == 0 and tmp_ebullet.collision_mask == 32 and not tmp_ebullet.monitorable, "EnemyBullet has wrong layer/mask/monitorable (S-6).")
+	tmp_ebullet.free()
+	var tmp_rocket := (_main.player.rocket_scene as PackedScene).instantiate() as Rocket
+	var blast_area := tmp_rocket.get_node("BlastArea") as Area2D
+	_check(tmp_rocket.collision_layer == 0 and tmp_rocket.collision_mask == 64 and not tmp_rocket.monitorable, "Rocket has wrong layer/mask/monitorable (S-6).")
+	_check(blast_area.collision_layer == 0 and blast_area.collision_mask == 64 and not blast_area.monitorable, "Rocket BlastArea has wrong layer/mask/monitorable (S-6).")
+	tmp_rocket.free()
+
+	# S-7: Pickup pulses sprite only (not physics root) and prevents double collection.
+	var tmp_pickup := PICKUP_SCENE.instantiate() as Pickup
+	_check(tmp_pickup.collision_layer == 0 and tmp_pickup.collision_mask == 32 and not tmp_pickup.monitorable, "Pickup has wrong layer/mask/monitorable (S-6).")
+	add_child(tmp_pickup)
+	tmp_pickup._process(0.15)
+	_check(tmp_pickup.scale.is_equal_approx(Vector2.ONE), "Pickup._process() scaled root Area2D instead of Sprite2D (S-7).")
+	var start_hp: int = _main.player.hp
+	tmp_pickup._on_body_entered(_main.player)
+	tmp_pickup._on_body_entered(_main.player)
+	_check(_main.player.hp == start_hp + 1, "Pickup allowed double collection in same frame (S-7).")
+	_main.player.hp = start_hp
+	_main.player.health_changed.emit(start_hp)
+	await get_tree().process_frame
+
+	# S-7: Player.take_hit() queues deletion before emitting died and ignores repeat hits.
+	var tmp_player := PLAYER_SCENE.instantiate() as Player
+	add_child(tmp_player)
+	tmp_player.hp = 1
+	tmp_player.visible = true
+	var queued_on_died := [false]
+	tmp_player.died.connect(func() -> void:
+		queued_on_died[0] = tmp_player.is_queued_for_deletion()
+	)
+	_check(tmp_player.take_hit(), "Player.take_hit() failed to apply lethal hit.")
+	_check(queued_on_died[0], "Player.take_hit() emitted died before queue_free() (S-7).")
+	_check(not tmp_player.take_hit(), "Player.take_hit() applied hit while queued for deletion (S-7).")
+	await get_tree().process_frame
+
+	# S-10 & S-8: Boss lazy-loads active textures, isolates local-to-scene ShaderMaterial, and respects enemy cap.
+	var boss_a := (_main.boss_scene as PackedScene).instantiate() as Boss
+	boss_a.setup(0, _main.player, 1.0)
+	add_child(boss_a)
+	var boss_b := (_main.boss_scene as PackedScene).instantiate() as Boss
+	boss_b.setup(0, _main.player, 1.0)
+	add_child(boss_b)
+	var active_vis := boss_a.get_active_visual()
+	var active_spr := active_vis.get_node_or_null("Sprite2D") as Sprite2D if active_vis != null else null
+	_check(active_vis == boss_a.visuals[0], "Boss.get_active_visual() did not return active boss visual (S-10).")
+	_check(active_spr != null and active_spr.texture is CanvasTexture, "Boss did not lazy-load CanvasTexture on _ready() (S-10/B-9).")
+	_check(boss_a._active_shader_material != null and boss_b._active_shader_material != null, "Boss failed to cache active ShaderMaterial (S-9/S-10).")
+	_check(boss_a._active_shader_material != boss_b._active_shader_material, "Boss ShaderMaterial is shared across instances (missing resource_local_to_scene, S-10).")
+	_check(boss_a._active_shader_material.get_shader_parameter(&"normal_map_tex") != null, "Boss lazy-load did not bind normal_map_tex (S-10/B-3).")
+	boss_a._active_shader_material.set_shader_parameter(&"rage_amount", 0.9)
+	_check(is_equal_approx(float(boss_b._active_shader_material.get_shader_parameter(&"rage_amount")), 0.0), "Boss rage_amount leaked across instances (S-10).")
+
+	var dummies: Array[Node] = []
+	while get_tree().get_node_count_in_group(&"enemies") < Enemy.MAX_ACTIVE_ENEMIES:
+		var d := Node.new()
+		d.add_to_group(&"enemies")
+		add_child(d)
+		dummies.append(d)
+	var count_before := get_tree().get_node_count_in_group(&"enemies")
+	boss_a._spawn_flanking_minions(2)
+	_check(get_tree().get_node_count_in_group(&"enemies") == count_before, "Boss minion spawn bypassed Enemy.MAX_ACTIVE_ENEMIES cap (S-8).")
+	for d: Node in dummies:
+		d.queue_free()
+	boss_a.queue_free()
+	boss_b.queue_free()
+	await get_tree().process_frame
+
+
 func _check_max_tier() -> void:
 	var max_tier: int = _main.player.ship_tiers.size() - 1
+	Input.action_press(&"dash")
 	_main.upgrade_panel.cards[0].pressed.emit()
+	_check(not Input.is_action_pressed(&"dash"), "UpgradePanel card selection leaked held dash action on unpause (U-2).")
 	_check(_main.player.current_tier == max_tier, "Upgrade moved the player past the final ship tier.")
 	var upgrades: int = _main.player.bonus_pierce + _main.player.bonus_ricochet
 	_check(upgrades == 1, "The card effect was skipped at the final ship tier.")
@@ -184,7 +328,7 @@ func _check_boarding_transitions() -> void:
 	_main.player.set_ship_tier(_main.player.ship_tiers.size() - 1)
 	_main.player.has_dash_nova = true
 	_main.player.rocket_chance = 0.80
-	_main.player.overclock_stacks = 5
+	_main.player.overclock_stacks = _main.player.MAX_OVERCLOCK_STACKS
 	_main.player.nano_repair_active = true
 	_main.next_boss_index = 10
 	for won: bool in [true, false]:
@@ -250,6 +394,7 @@ func _check_mobile_layout() -> void:
 	window.size = Vector2i(390, 844)
 	await get_tree().process_frame
 	_check(TouchControls.is_orientation_blocked() and get_tree().paused, "Touch portrait did not show the prompt and pause.")
+	_check(TouchControls._rotation_backdrop.texture != null, "TouchControls did not lazy-load rotation backdrop when portrait-blocked (U-6).")
 	_check(not Input.is_action_pressed("move_down"), "Entering portrait did not release the touch actions.")
 	var fade_alpha: float = _main.transition_fade.color.a
 	await get_tree().create_timer(0.12).timeout
@@ -257,11 +402,21 @@ func _check_mobile_layout() -> void:
 	window.size = Vector2i(1152, 648)
 	await get_tree().process_frame
 	_check(not TouchControls.is_orientation_blocked() and not get_tree().paused, "Returning to landscape did not restore active play.")
+	_check(TouchControls._rotation_backdrop.texture == null, "TouchControls did not unload rotation backdrop texture on landscape return (U-6).")
 	await get_tree().create_timer(0.4).timeout
 	_check(is_equal_approx(_main.transition_fade.color.a, 1.0), "The boarding fade did not resume in landscape.")
 	_main.transition_fade.color.a = 0.0
 
+	# U-5: Paused TouchControls must ignore touch input instead of latching actions.
+	var prev_touch_detected := TouchControls.touch_detected
 	get_tree().paused = true
+	var paused_touch := InputEventScreenTouch.new()
+	paused_touch.index = 3
+	paused_touch.pressed = true
+	paused_touch.position = TouchControls._buttons["slash"]["pos"]
+	TouchControls._input(paused_touch)
+	_check(not TouchControls.consume_boarding_attack(), "TouchControls latched slash input while scene tree was paused (U-5).")
+	TouchControls.touch_detected = prev_touch_detected
 	window.size = Vector2i(390, 844)
 	await get_tree().process_frame
 	window.size = Vector2i(1152, 648)
@@ -269,6 +424,7 @@ func _check_mobile_layout() -> void:
 	_check(get_tree().paused, "Returning to landscape unpaused a paused game.")
 	get_tree().paused = false
 
+	var tested_boarding_fixes := false
 	for path: String in _main.BOARDING_LEVEL_PATHS:
 		var arena := (load(path) as PackedScene).instantiate() as BoardingArena
 		if path.ends_with("boarding_hive.tscn"):
@@ -276,6 +432,17 @@ func _check_mobile_layout() -> void:
 		add_child(arena)
 		arena.camera.make_current()
 		await get_tree().process_frame
+
+		# B-8: Zero dead legacy platforms / EnemySpawn markers; duplicated background ShaderMaterials.
+		var env_node := arena.get_node("Environment")
+		for env_child: Node in env_node.get_children():
+			if env_child is StaticBody2D:
+				var ok_name := env_child.name in ["Floor", "Ceiling", "LeftWall", "RightWall"] or env_child.name.begins_with("DeckPlat_")
+				_check(ok_name, "Legacy StaticBody2D '%s' remained in %s (B-8)." % [env_child.name, path])
+		for arena_child: Node in arena.get_children():
+			_check(not arena_child.name.begins_with("EnemySpawn") and not arena_child.name.begins_with("EliteSpawn"), "Unused spawn marker '%s' remained in %s (B-8)." % [arena_child.name, path])
+		_check(arena._bg_mat != null and arena._bg_mirror_mat != null and arena._bg_mat != arena._bg_mirror_mat, "Deck background ShaderMaterials were not duplicated/isolated in %s (B-8)." % path)
+
 		var transform := arena.get_canvas_transform()
 		var floor_screen := transform * Vector2(arena.player.global_position.x, BoardingArena.FLOOR_Y)
 		_check(floor_screen.y < control_top, "Touch framing covered the playable floor in %s." % path)
@@ -292,22 +459,34 @@ func _check_mobile_layout() -> void:
 		TouchControls.touch_state_changed.emit(false)
 		_check(arena.camera.position.is_equal_approx(Vector2(576.0, 324.0)), "Desktop camera did not reset in %s." % path)
 		_check(arena.deck_label.get_theme_font_size("font_size") == 18, "Desktop HUD font did not reset in %s." % path)
+
+		# B-6: Touch attack latch must be drained even while touch mode is off.
+		if not tested_boarding_fixes and path.ends_with("boarding_hive.tscn"):
+			TouchControls._boarding_attack_queued = true
+			arena.player._physics_process(0.016)
+			_check(not TouchControls.consume_boarding_attack(), "Stale touch attack latch was not drained in desktop mode (B-6).")
+
 		TouchControls.force_show_desktop = true
 		TouchControls.touch_state_changed.emit(true)
 
 		var jetpack_count := 0
 		var tested_jetpack_fire := false
 		var tested_normal_stagger := false
+		var first_enemy: BoardingEnemy = null
 		for child: Node in arena.get_children():
 			if child is BoardingEnemy:
 				var enemy := child as BoardingEnemy
+				if first_enemy == null:
+					first_enemy = enemy
 				if enemy.is_jetpack:
 					jetpack_count += 1
 					if not tested_jetpack_fire:
 						tested_jetpack_fire = true
 						var before_children := arena.get_child_count()
+						enemy._jetpack_aim_dir = Vector2.ZERO
 						enemy._fire_jetpack_bolt()
 						_check(arena.get_child_count() == before_children + 1, "Jetpack trooper bolt did not spawn synchronously in %s." % path)
+						_check(get_tree().get_node_count_in_group(&"boarding_projectiles") >= 1, "Jetpack bolt was not tagged in boarding_projectiles group (B-5).")
 				elif enemy.is_elite:
 					var before_hp := enemy.hp
 					enemy.take_damage(1, 1.0, false)
@@ -325,6 +504,28 @@ func _check_mobile_layout() -> void:
 				if path.ends_with("boarding_overlord.tscn"):
 					var material := enemy.anim_sprite.material as ShaderMaterial
 					_check(material != null and material.get_shader_parameter("rim_strength") > 0.0, "Apex enemy is missing the contrast rim.")
+
+		# B-5, B-6, B-7: Post-victory bolt clear + victory invincibility, post-death sword guard, queued-deletion damage guard.
+		if not tested_boarding_fixes and path.ends_with("boarding_hive.tscn") and first_enemy != null:
+			tested_boarding_fixes = true
+			arena._enemies_remaining = 1
+			arena._on_enemy_defeated(first_enemy)
+			_check(arena.player.is_invincible(), "Deck clear did not grant post-victory invincibility (B-5).")
+			var surviving_bolts := 0
+			for proj: Node in get_tree().get_nodes_in_group(&"boarding_projectiles"):
+				if is_instance_valid(proj) and not proj.is_queued_for_deletion():
+					surviving_bolts += 1
+			_check(surviving_bolts == 0, "Deck clear left active jetpack bolts in flight (B-5).")
+			var pre_hp := first_enemy.hp
+			arena.player.hp = 0
+			arena.player._is_attacking = true
+			arena.player._hit_enemies_this_swing.clear()
+			arena.player._on_sword_hitbox_body_entered(first_enemy)
+			_check(first_enemy.hp == pre_hp, "Dead BoardingPlayer still landed sword hit (B-6).")
+			first_enemy.queue_free()
+			first_enemy.take_damage(2, 1.0, false)
+			_check(first_enemy.hp == pre_hp, "BoardingEnemy took damage while queued for deletion (B-7).")
+
 		var expect_jetpack := path.ends_with("boarding_hive.tscn") or path.ends_with("boarding_prism.tscn") or path.ends_with("boarding_overlord.tscn")
 		_check((jetpack_count > 0) == expect_jetpack, "Unexpected Jetpack trooper count (%d) in %s." % [jetpack_count, path])
 		arena.queue_free()

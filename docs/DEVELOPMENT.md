@@ -35,9 +35,11 @@ try {
 | **Boss Score Gaps** | Verifies release gaps (`85` / `430`) vs `debug_fast_bosses` gaps (`20` / `85`) |
 | **Space Dash & Visuals** | Partial stick normalization, squash-stretch on `ShipVisual` (not physics body), scale restore |
 | **Weapon Tiers & Overclock** | Tier 2 plasma visual swap, Tier 3 Wingman Drone, Tier 4 EMP, Overclock max 3 stacks & cooldown floor |
-| **Godot 4.8 Platform Features** | 2D physics interpolation, `MOTION_MODE_FLOATING`, 4 Audio Buses + Master `AudioEffectHardLimiter`, zero-alloc plasma bullets, Simplex trauma shake stability, UI Theme Sounds + `offset_transform`, Gamepad InputMap bindings |
+| **Godot 4.8 Platform Features** | 2D physics interpolation, `MOTION_MODE_FLOATING`, 4 Audio Buses + Master `AudioEffectHardLimiter`, zero-alloc plasma bullets, Simplex trauma shake stability, UI Theme Sounds + `offset_transform` (incl. focused `button_up` scale), Gamepad InputMap bindings |
+| **UI, Pause & Input Hardening** | Gamepad `B` (`dodge`) does not open pause while `Start` pauses and `B` resumes; unpausing `PausePanel` / `UpgradePanel` releases held actions; external pause state cannot be toggled by `PausePanel`; `BossIntroOverlay` routes audio to `SFX` and disconnects Autoload signals on `_exit_tree()`; `TouchControls` ignores paused input and lazy-loads/unloads 4K rotation backdrop |
+| **Space Physics, Boss VRAM & Combat Safety** | Space layer 6 (`space_player`) vs layer 7 (`space_enemy`) isolation with `monitorable = false` on all Space `Area2D`s; `Pickup` sprite-only pulse & single-collect guard; `Player.take_hit()` queues deletion before `died`; `Boss` lazy-loads `CanvasTexture`/`normal_map_tex`, isolates local-to-scene `ShaderMaterial`, and enforces `Enemy.MAX_ACTIVE_ENEMIES` on minion spawns |
 | **Boarding Transitions & Pause** | Pause blocked during fades/transitions, late space projectiles cleared before boarding, both `won=true` and `won=false` flows, max-tier card flow |
-| **Mobile Touch & 5 Decks** | Touch button non-overlap, portrait orientation lock & pause preservation, camera framing & horizontal scroll across all 5 decks, Jetpack bolt spawning, Elite poise, Trooper stagger/windup, Apex contrast rim |
+| **Mobile Touch & 5 Decks** | Touch button non-overlap, portrait orientation lock & pause preservation, camera framing & horizontal scroll across all 5 decks, zero legacy platforms/spawn markers, isolated deck `ShaderMaterial`s, Jetpack `&"boarding_projectiles"` tagging/overlap aim/post-victory clear & invincibility, stale touch attack latch drain & post-death sword guard, Elite poise, Trooper stagger/windup/deletion guard, Apex contrast rim |
 
 ### Manual Gameplay Smoke Checklist
 

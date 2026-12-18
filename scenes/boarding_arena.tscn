@@ -1,4 +1,4 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene load_steps=18 format=3]
 
 [ext_resource type="Script" path="res://scripts/boarding_arena.gd" id="1_arena_script"]
 [ext_resource type="Texture2D" path="res://assets/sprites/boarding/warship_deck_bg.png" id="2_deck_bg"]
@@ -15,9 +15,6 @@ size = Vector2(1152, 64)
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_wall"]
 size = Vector2(56, 648)
-
-[sub_resource type="RectangleShape2D" id="RectangleShape2D_platform"]
-size = Vector2(220, 18)
 
 [sub_resource type="SystemFont" id="SystemFont_hud"]
 font_names = PackedStringArray("Consolas", "Courier New", "monospace")
@@ -156,89 +153,10 @@ position = Vector2(1090, 324)
 [node name="CollisionShape2D" type="CollisionShape2D" parent="Environment/RightWall"]
 shape = SubResource("RectangleShape2D_wall")
 
-[node name="PlatformLeft" type="StaticBody2D" parent="Environment"]
-position = Vector2(300, 444)
-
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Environment/PlatformLeft"]
-shape = SubResource("RectangleShape2D_platform")
-one_way_collision = true
-
-[node name="Shadow" type="ColorRect" parent="Environment/PlatformLeft"]
-offset_left = -108.0
-offset_top = 8.0
-offset_right = 108.0
-offset_bottom = 14.0
-color = Color(0.01, 0.015, 0.03, 0.65)
-
-[node name="Visual" type="ColorRect" parent="Environment/PlatformLeft"]
-offset_left = -110.0
-offset_top = -9.0
-offset_right = 110.0
-offset_bottom = 9.0
-color = Color(0.14, 0.17, 0.22, 1)
-
-[node name="InnerTrim" type="ColorRect" parent="Environment/PlatformLeft"]
-offset_left = -106.0
-offset_top = -3.0
-offset_right = 106.0
-offset_bottom = 5.0
-color = Color(0.09, 0.11, 0.16, 1)
-
-[node name="TopGlow" type="ColorRect" parent="Environment/PlatformLeft"]
-offset_left = -110.0
-offset_top = -9.0
-offset_right = 110.0
-offset_bottom = -6.0
-color = Color(0.28, 0.88, 1, 0.9)
-
-[node name="PlatformRight" type="StaticBody2D" parent="Environment"]
-position = Vector2(852, 444)
-
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Environment/PlatformRight"]
-shape = SubResource("RectangleShape2D_platform")
-one_way_collision = true
-
-[node name="Shadow" type="ColorRect" parent="Environment/PlatformRight"]
-offset_left = -108.0
-offset_top = 8.0
-offset_right = 108.0
-offset_bottom = 14.0
-color = Color(0.01, 0.015, 0.03, 0.65)
-
-[node name="Visual" type="ColorRect" parent="Environment/PlatformRight"]
-offset_left = -110.0
-offset_top = -9.0
-offset_right = 110.0
-offset_bottom = 9.0
-color = Color(0.14, 0.17, 0.22, 1)
-
-[node name="InnerTrim" type="ColorRect" parent="Environment/PlatformRight"]
-offset_left = -106.0
-offset_top = -3.0
-offset_right = 106.0
-offset_bottom = 5.0
-color = Color(0.09, 0.11, 0.16, 1)
-
-[node name="TopGlow" type="ColorRect" parent="Environment/PlatformRight"]
-offset_left = -110.0
-offset_top = -9.0
-offset_right = 110.0
-offset_bottom = -6.0
-color = Color(0.28, 0.88, 1, 0.9)
-
 [node name="SpawnPoints" type="Node2D" parent="."]
 
 [node name="PlayerSpawn" type="Marker2D" parent="SpawnPoints"]
 position = Vector2(150, 584)
-
-[node name="EnemySpawn1" type="Marker2D" parent="SpawnPoints"]
-position = Vector2(540, 584)
-
-[node name="EnemySpawn2" type="Marker2D" parent="SpawnPoints"]
-position = Vector2(970, 584)
-
-[node name="EnemySpawn3" type="Marker2D" parent="SpawnPoints"]
-position = Vector2(852, 435)
 
 [node name="HUD" type="CanvasLayer" parent="."]
 

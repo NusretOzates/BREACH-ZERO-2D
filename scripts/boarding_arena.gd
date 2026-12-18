@@ -1,10 +1,14 @@
-extends Node2D
 class_name BoardingArena
-## Boss gemisinin içi: Her gemiye özel 2 bölmeli (2304px) el yapımı platform tasarımları,
-## 2.5D orta sütun önplan derinliği, akıllı kamera takibi ve 3. boss'tan itibaren Jetpack askerleri.
+extends Node2D
+## Interior boarding arena for each hostile capital ship (two-bay 2304px corridor).
+## Builds per-ship platforms, mirrors 2.5D backdrops and lights with smooth culling,
+## manages camera framing across desktop and touch layouts, and tracks combat victory/defeat.
 
+## Emitted after the deck-cleared banner delay when all enemies have been defeated.
 signal boarding_cleared
+## Emitted after the failure banner delay when the player dies.
 signal boarding_failed
+## Emitted when the boarding encounter concludes ([param won] is true on clear, false on defeat).
 signal boarding_finished(won: bool)
 
 const LEGACY_DECK_WIDTH := 1152.0
@@ -12,6 +16,7 @@ const DECK_WIDTH := 2304.0
 const FLOOR_Y := 584.0
 const TOUCH_JUMP_MARGIN := 160.0
 
+## Per-ship visual color palettes for procedurally built one-way deck platforms.
 const THEME_PLATFORM_STYLES: Array[Dictionary] = [
 	# 0: The Sentinel (Armored Hangar — Cyan Steel)
 	{"body": Color(0.14, 0.17, 0.22, 1.0), "trim": Color(0.09, 0.11, 0.16, 1.0), "glow": Color(0.28, 0.88, 1.0, 0.92)},
@@ -25,9 +30,9 @@ const THEME_PLATFORM_STYLES: Array[Dictionary] = [
 	{"body": Color(0.17, 0.10, 0.12, 1.0), "trim": Color(0.10, 0.05, 0.07, 1.0), "glow": Color(1.0, 0.24, 0.30, 0.95)},
 ]
 
-# Her boss gemisi için Bay 1 (0..1152) ve Bay 2 (1152..2304) tamamen farklı, çakışmasız platform + düşman yerleşimi!
+## Hand-authored non-overlapping platform geometry and enemy spawn rosters for all 5 ships (Bay 1 + Bay 2).
 const DECK_LAYOUTS: Array[Dictionary] = [
-	# 0: THE SENTINEL — Bay 1 kademeli merdiven, temiz orta sütun geçişi, Bay 2 komuta balkonu (5 Asker)
+	# 0: THE SENTINEL — 5 Troopers
 	{
 		"platforms": [
 			{"pos": Vector2(330.0, 452.0), "w": 200.0},
@@ -45,7 +50,7 @@ const DECK_LAYOUTS: Array[Dictionary] = [
 			{"pos": Vector2(2050.0, FLOOR_Y), "kind": "trooper"},
 		],
 	},
-	# 1: CRIMSON CHARGER — Bay 1 fırın köprüsü, Bay 2 yüksek çift teras + alçak orta çukur (5 Asker + 1 Elit = 6)
+	# 1: CRIMSON CHARGER — 5 Troopers + 1 Elite = 6
 	{
 		"platforms": [
 			{"pos": Vector2(280.0, 456.0), "w": 200.0},
@@ -64,7 +69,7 @@ const DECK_LAYOUTS: Array[Dictionary] = [
 			{"pos": Vector2(1900.0, FLOOR_Y), "kind": "elite"},
 		],
 	},
-	# 2: HIVE CARRIER — Bay 1 kovan yuvası, Bay 2 havada Jetpack dövüş arenası (4 Asker + 2 Elit + 2 Jetpack = 8)
+	# 2: HIVE CARRIER — 4 Troopers + 2 Elites + 2 Jetpacks = 8
 	{
 		"platforms": [
 			{"pos": Vector2(310.0, 456.0), "w": 210.0},
@@ -85,7 +90,7 @@ const DECK_LAYOUTS: Array[Dictionary] = [
 			{"pos": Vector2(2020.0, FLOOR_Y), "kind": "elite"},
 		],
 	},
-	# 3: PRISM CORE — Bay 1 kristal merdiven, Bay 2 ikiz kule + alçak çekirdek köprüsü (4 Asker + 2 Elit + 2 Jetpack = 8)
+	# 3: PRISM CORE — 4 Troopers + 2 Elites + 2 Jetpacks = 8
 	{
 		"platforms": [
 			{"pos": Vector2(315.0, 458.0), "w": 200.0},
@@ -106,7 +111,7 @@ const DECK_LAYOUTS: Array[Dictionary] = [
 			{"pos": Vector2(2020.0, FLOOR_Y), "kind": "elite"},
 		],
 	},
-	# 4: APEX OVERLORD — Bay 1 dış burçlar, Bay 2 Obsidyen Taht merdivenleri (4 Asker + 3 Elit + 2 Jetpack = 9)
+	# 4: APEX OVERLORD — 4 Troopers + 3 Elites + 2 Jetpacks = 9
 	{
 		"platforms": [
 			{"pos": Vector2(350.0, 452.0), "w": 220.0},
@@ -129,14 +134,23 @@ const DECK_LAYOUTS: Array[Dictionary] = [
 	},
 ]
 
+## Fallback localization key for the HUD deck title when [member boss_name] is empty.
 @export var deck_title_key: String = "deck_title"
+## Localization key identifying the deck subtitle and ship theme index (`deck_01_sub`..`deck_05_sub`).
 @export var deck_subtitle_key: String = "deck_01_sub"
+## Display name of the boarded boss shown in the HUD header.
 @export var boss_name: String = ""
+## PackedScene instantiated for the playable boarding character.
 @export var player_scene: PackedScene = preload("res://scenes/boarding_player.tscn")
+## PackedScene instantiated for standard troopers and jetpack troopers.
 @export var enemy_scene: PackedScene = preload("res://scenes/boarding_enemy.tscn")
+## PackedScene instantiated for heavy elite enemies.
 @export var elite_enemy_scene: PackedScene = preload("res://scenes/boarding_elite_enemy.tscn")
+## PackedScene instantiated on enemy defeat for explosion VFX.
 @export var explosion_scene: PackedScene = preload("res://scenes/explosion.tscn")
+## Optional override for total spawned enemies (`0` uses the deck layout's default roster size).
 @export var enemy_count: int = 0
+## Bonus HP added to spawned enemies based on campaign/loop progression.
 @export var enemy_hp_bonus: int = 0
 
 var player: BoardingPlayer = null
@@ -146,15 +160,22 @@ var _enemies_remaining: int = 0
 var _finished: bool = false
 var _banner_key: String = ""
 var _parallax_offset: Vector2 = Vector2.ZERO
-var _desktop_camera_position: Vector2
+var _desktop_camera_position: Vector2 = Vector2(576.0, 324.0)
 var _desktop_hud_font_sizes: Array[int] = []
-var _touch_camera_floor_position: float
+var _touch_camera_floor_position: float = 0.0
 var _touch_camera_enabled: bool = false
 var _deck_bg_mirror: Sprite2D = null
 var _deck_fg_mirror: Sprite2D = null
+var _bg_mat: ShaderMaterial = null
+var _bg_mirror_mat: ShaderMaterial = null
+var _fg_mat: ShaderMaterial = null
+var _fg_mirror_mat: ShaderMaterial = null
 var _deck_lights: Array[PointLight2D] = []
+var _deck_light_base_energy: Array[float] = []
+var _deck_light_radius: Array[float] = []
+var _active_enemies: Array[BoardingEnemy] = []
 var _last_shader_parallax: Vector2 = Vector2(999.0, 999.0)
-var _base_hud_offsets: Dictionary = {}
+var _base_hud_offsets: Dictionary[String, float] = {}
 
 @onready var camera: Camera2D = $Camera2D
 @onready var deck_background: Sprite2D = $Backdrop/DeckBackground
@@ -208,45 +229,50 @@ func _exit_tree() -> void:
 		vp.size_changed.disconnect(_update_touch_framing)
 
 
+## Expands the single-bay scene into a mirrored 2304px two-bay deck with duplicated
+## shader materials, smooth-culled Bay 2 lights, expanded bounds, and themed platforms.
 func _setup_wide_deck() -> void:
 	var theme_idx := _get_ship_theme_index()
 
-	# 1. Bay 1 + aynalı Bay 2 (2304px) — doku boyutundan bağımsız tam 1152x648 ölçek
+	# 1. Bay 1 + mirrored Bay 2 (2304px) scaled to 1152x648 regardless of source texture dimensions.
 	var bay_scale := Vector2(0.3, 0.3)
 	if is_instance_valid(deck_background) and deck_background.texture != null:
 		var tex_size := deck_background.texture.get_size()
 		bay_scale = Vector2(LEGACY_DECK_WIDTH / maxf(tex_size.x, 1.0), 648.0 / maxf(tex_size.y, 1.0))
 		deck_background.scale = bay_scale
 		deck_background.position = Vector2(LEGACY_DECK_WIDTH * 0.5, 324.0)
+		if deck_background.material is ShaderMaterial:
+			_bg_mat = (deck_background.material as ShaderMaterial).duplicate() as ShaderMaterial
+			deck_background.material = _bg_mat
 		var mirror := deck_background.duplicate() as Sprite2D
 		mirror.name = "DeckBackgroundBay2"
 		mirror.flip_h = true
 		mirror.position = Vector2(LEGACY_DECK_WIDTH * 1.5, 324.0)
 		if mirror.material is ShaderMaterial:
-			mirror.material = (mirror.material as ShaderMaterial).duplicate()
+			_bg_mirror_mat = (mirror.material as ShaderMaterial).duplicate() as ShaderMaterial
+			mirror.material = _bg_mirror_mat
 		deck_background.get_parent().add_child(mirror)
 		_deck_bg_mirror = mirror
 
-	# 2. 1. Gemi (The Sentinel): kırmızı ışıklı yan kirişler + X-çubuk + iç borular tek parça önplan sütunudur;
-	#    karakter ve düşmanlar bu sütunun tamamen arkasından geçer (2.5D derinlik).
-	#    2-5. Gemilerde orta duvarlar dolu olduğu için önplan maskesi kapalı kalır.
+	# 2. Ship 1 (The Sentinel) uses a 2.5D foreground pillar depth mask; Ships 2-5 disable it.
 	if is_instance_valid(deck_foreground):
 		if theme_idx == 0:
 			deck_foreground.visible = true
 			deck_foreground.scale = bay_scale
 			deck_foreground.position = Vector2(LEGACY_DECK_WIDTH * 0.5, 324.0)
 			if deck_foreground.material is ShaderMaterial:
-				var fg_mat := (deck_foreground.material as ShaderMaterial).duplicate() as ShaderMaterial
-				fg_mat.set_shader_parameter("fg_depth_min", 0.65)
-				fg_mat.set_shader_parameter("fg_side_margin", 0.115)
-				fg_mat.set_shader_parameter("fg_floor_y_min", 0.945)
-				deck_foreground.material = fg_mat
+				_fg_mat = (deck_foreground.material as ShaderMaterial).duplicate() as ShaderMaterial
+				_fg_mat.set_shader_parameter(&"fg_depth_min", 0.65)
+				_fg_mat.set_shader_parameter(&"fg_side_margin", 0.115)
+				_fg_mat.set_shader_parameter(&"fg_floor_y_min", 0.945)
+				deck_foreground.material = _fg_mat
 			var fg_mirror := deck_foreground.duplicate() as Sprite2D
 			fg_mirror.name = "DeckForegroundBay2"
 			fg_mirror.flip_h = true
 			fg_mirror.position = Vector2(LEGACY_DECK_WIDTH * 1.5, 324.0)
 			if fg_mirror.material is ShaderMaterial:
-				fg_mirror.material = (fg_mirror.material as ShaderMaterial).duplicate()
+				_fg_mirror_mat = (fg_mirror.material as ShaderMaterial).duplicate() as ShaderMaterial
+				fg_mirror.material = _fg_mirror_mat
 			deck_foreground.get_parent().add_child(fg_mirror)
 			_deck_fg_mirror = fg_mirror
 		else:
@@ -259,25 +285,25 @@ func _setup_wide_deck() -> void:
 		outer_hull.offset_right = DECK_WIDTH + 500.0
 		outer_hull.offset_bottom = 900.0
 
-	# 3. Işıkları Bay 2'ye aynala ve WebGL performansı için kamera-mesafe culling listesine kaydet
+	# 3. Mirror Bay 1 PointLight2Ds into Bay 2 and cache base energy + world radius for pop-free culling.
 	var orig_lights: Array[PointLight2D] = []
-	for child in get_children():
+	for child: Node in get_children():
 		if child is PointLight2D:
-			orig_lights.append(child as PointLight2D)
-			_deck_lights.append(child as PointLight2D)
-	for light in orig_lights:
+			var light := child as PointLight2D
+			orig_lights.append(light)
+			_register_deck_light(light)
+	for light: PointLight2D in orig_lights:
 		var m_light := light.duplicate() as PointLight2D
 		m_light.name = light.name + "Bay2"
 		m_light.position = Vector2(DECK_WIDTH - light.position.x, light.position.y)
 		add_child(m_light)
-		_deck_lights.append(m_light)
+		_register_deck_light(m_light)
 
-	# 4. Zemin, tavan, duvarları 2304px'e genişlet ve eski tek bölmeli platformları temizleyip
-	#    bu gemiye özel çakışmasız el yapımı 2 bölmeli platformları kur!
+	# 4. Expand arena boundary colliders to 2304px and construct ship-specific one-way platforms.
 	var env := get_node_or_null("Environment")
 	if env:
 		var legacy_platforms: Array[Node] = []
-		for child in env.get_children():
+		for child: Node in env.get_children():
 			if not (child is StaticBody2D):
 				continue
 			var body := child as StaticBody2D
@@ -310,20 +336,28 @@ func _setup_wide_deck() -> void:
 				_:
 					legacy_platforms.append(body)
 
-		for old_p in legacy_platforms:
+		for old_p: Node in legacy_platforms:
 			env.remove_child(old_p)
 			old_p.queue_free()
 
 		var style: Dictionary = THEME_PLATFORM_STYLES[theme_idx]
 		var layout: Dictionary = DECK_LAYOUTS[theme_idx]
 		var platforms: Array = layout["platforms"]
-		for idx in range(platforms.size()):
+		for idx: int in range(platforms.size()):
 			var cfg: Dictionary = platforms[idx]
-			_create_themed_platform(env, "DeckPlat_%d" % idx, cfg["pos"], float(cfg["w"]), style)
+			_create_themed_platform(env, "DeckPlat_%d" % idx, cfg["pos"] as Vector2, float(cfg["w"]), style)
 
 	player_spawn.position = Vector2(170.0, FLOOR_Y)
 
 
+func _register_deck_light(light: PointLight2D) -> void:
+	_deck_lights.append(light)
+	_deck_light_base_energy.append(light.energy)
+	var half_tex := light.texture.get_size().x * 0.5 if light.texture != null else 128.0
+	_deck_light_radius.append(half_tex * light.texture_scale)
+
+
+## Builds a single one-way [StaticBody2D] platform styled with [param style] colors.
 func _create_themed_platform(env: Node, plat_name: String, pos: Vector2, w: float, style: Dictionary) -> void:
 	var plat := StaticBody2D.new()
 	plat.name = plat_name
@@ -374,12 +408,9 @@ func _create_themed_platform(env: Node, plat_name: String, pos: Vector2, w: floa
 
 func _process(delta: float) -> void:
 	if is_instance_valid(player):
-		_update_camera(delta)
-		# WebGL optimizasyonu: sadece aktif kameranın görüş alanı içindeki PointLight2D ışıklarını açık tut
-		var cam_x := camera.position.x
-		for light in _deck_lights:
-			if is_instance_valid(light):
-				light.visible = absf(light.position.x - cam_x) <= 800.0
+		var view_size := get_viewport_rect().size
+		_update_camera(delta, view_size)
+		_update_deck_light_culling(view_size.x)
 
 		var half_deck := DECK_WIDTH * 0.5
 		var target_offset := Vector2(
@@ -390,16 +421,40 @@ func _process(delta: float) -> void:
 		if _parallax_offset.distance_squared_to(_last_shader_parallax) > 0.000004:
 			_last_shader_parallax = _parallax_offset
 			var mirror_offset := Vector2(-_parallax_offset.x, _parallax_offset.y)
-			if is_instance_valid(deck_background) and deck_background.material is ShaderMaterial:
-				(deck_background.material as ShaderMaterial).set_shader_parameter("parallax_offset", _parallax_offset)
-			if is_instance_valid(_deck_bg_mirror) and _deck_bg_mirror.material is ShaderMaterial:
-				(_deck_bg_mirror.material as ShaderMaterial).set_shader_parameter("parallax_offset", mirror_offset)
-			if is_instance_valid(deck_foreground) and deck_foreground.visible and deck_foreground.material is ShaderMaterial:
-				(deck_foreground.material as ShaderMaterial).set_shader_parameter("parallax_offset", _parallax_offset)
-			if is_instance_valid(_deck_fg_mirror) and _deck_fg_mirror.visible and _deck_fg_mirror.material is ShaderMaterial:
-				(_deck_fg_mirror.material as ShaderMaterial).set_shader_parameter("parallax_offset", mirror_offset)
+			if _bg_mat != null:
+				_bg_mat.set_shader_parameter(&"parallax_offset", _parallax_offset)
+			if _bg_mirror_mat != null:
+				_bg_mirror_mat.set_shader_parameter(&"parallax_offset", mirror_offset)
+			if _fg_mat != null and is_instance_valid(deck_foreground) and deck_foreground.visible:
+				_fg_mat.set_shader_parameter(&"parallax_offset", _parallax_offset)
+			if _fg_mirror_mat != null and is_instance_valid(_deck_fg_mirror) and _deck_fg_mirror.visible:
+				_fg_mirror_mat.set_shader_parameter(&"parallax_offset", mirror_offset)
 
 
+## Smoothly fades off-screen deck lights to zero energy before hiding them to avoid pop-in/out.
+func _update_deck_light_culling(viewport_width: float) -> void:
+	var cam_x := camera.position.x
+	var half_view_w := (viewport_width * 0.5) / maxf(camera.zoom.x, 0.1)
+	for i: int in range(_deck_lights.size()):
+		var light := _deck_lights[i]
+		if not is_instance_valid(light):
+			continue
+		var radius := _deck_light_radius[i]
+		var cull_dist := half_view_w + radius
+		var dist := absf(light.position.x - cam_x)
+		if dist >= cull_dist:
+			if light.visible:
+				light.energy = 0.0
+				light.visible = false
+		else:
+			var fade_start := half_view_w + radius * 0.45
+			var factor := 1.0 if dist <= fade_start else clampf((cull_dist - dist) / maxf(cull_dist - fade_start, 1.0), 0.0, 1.0)
+			if not light.visible:
+				light.visible = true
+			light.energy = _deck_light_base_energy[i] * factor
+
+
+## Returns true once the encounter has ended (deck cleared or player defeated) and is awaiting transition.
 func is_finishing() -> bool:
 	return _finished
 
@@ -421,6 +476,7 @@ func _ensure_standalone_environment() -> void:
 	add_child(world_env)
 
 
+## Instantiates [member player_scene] at [member player_spawn] and connects health/death signals.
 func _spawn_player() -> void:
 	if player_scene == null:
 		return
@@ -448,6 +504,7 @@ func _get_ship_theme_index() -> int:
 			return 4
 
 
+## Spawns the ship's trooper, elite, and jetpack roster from [constant DECK_LAYOUTS].
 func _spawn_enemies() -> void:
 	if enemy_scene == null:
 		return
@@ -456,29 +513,39 @@ func _spawn_enemies() -> void:
 	var spawns: Array = layout["spawns"]
 	var total := enemy_count if enemy_count > 0 else spawns.size()
 	_enemies_remaining = 0
+	_active_enemies.clear()
 
-	for i in range(total):
+	for i: int in range(total):
 		var cfg: Dictionary = spawns[i % spawns.size()]
 		var kind := str(cfg["kind"])
 		var is_elite := (kind == "elite") and elite_enemy_scene != null
 		var is_jp := (kind == "jetpack")
 		var chosen_scene := elite_enemy_scene if is_elite else enemy_scene
 		var enemy := chosen_scene.instantiate() as BoardingEnemy
-		var spread_x := float((i / spawns.size()) * 52)
+		var lap := floori(float(i) / float(spawns.size()))
+		var spread_x := float(lap * 52)
 		enemy.global_position = (cfg["pos"] as Vector2) + Vector2(-spread_x, 0.0)
 		enemy.is_elite = is_elite
 		enemy.is_jetpack = is_jp
 		if is_jp:
-			enemy.max_hp = maxi(4, 5 + enemy_hp_bonus / 2)
+			enemy.max_hp = maxi(4, 5 + floori(float(enemy_hp_bonus) * 0.5))
 		else:
 			enemy.max_hp += enemy_hp_bonus
 		enemy.ship_theme_index = theme_idx
 		enemy.target = player
+		enemy.peer_enemies = _active_enemies
 		enemy.damaged.connect(_on_enemy_damaged)
 		enemy.defeated.connect(_on_enemy_defeated)
 		add_child(enemy)
 		enemy.reset_physics_interpolation()
+		_active_enemies.append(enemy)
 		_enemies_remaining += 1
+
+
+func _clear_boarding_projectiles() -> void:
+	for proj: Node in get_tree().get_nodes_in_group(&"boarding_projectiles"):
+		if is_instance_valid(proj):
+			proj.queue_free()
 
 
 func _on_player_health_changed(current_hp: int, max_hp_value: int) -> void:
@@ -496,6 +563,7 @@ func _on_enemy_damaged(_amount: int) -> void:
 
 
 func _on_enemy_defeated(enemy: BoardingEnemy) -> void:
+	_active_enemies.erase(enemy)
 	_enemies_remaining = maxi(0, _enemies_remaining - 1)
 	hostiles_label.text = Locale.t("hostiles_left") % _enemies_remaining
 	camera.shake(9.0)
@@ -503,12 +571,16 @@ func _on_enemy_defeated(enemy: BoardingEnemy) -> void:
 	explosion_sfx.play()
 
 	if explosion_scene:
-		var fx := explosion_scene.instantiate()
-		fx.global_position = enemy.global_position + Vector2(0.0, -40.0)
-		add_child.call_deferred(fx)
+		var fx := explosion_scene.instantiate() as Node2D
+		if fx != null:
+			fx.global_position = enemy.global_position + Vector2(0.0, -40.0)
+			add_child.call_deferred(fx)
 
 	if _enemies_remaining <= 0 and not _finished:
 		_finished = true
+		_clear_boarding_projectiles()
+		if is_instance_valid(player):
+			player.set_victory_invincible(true)
 		_banner_key = "deck_cleared"
 		status_banner.text = Locale.t(_banner_key)
 		status_banner.add_theme_color_override("font_color", Color(0.35, 1.0, 0.72, 1.0))
@@ -524,6 +596,7 @@ func _on_player_died() -> void:
 	if _finished:
 		return
 	_finished = true
+	_clear_boarding_projectiles()
 	_banner_key = "boarding_failed"
 	status_banner.text = Locale.t(_banner_key)
 	status_banner.add_theme_color_override("font_color", Color(1.0, 0.3, 0.35, 1.0))
@@ -544,6 +617,7 @@ func _on_touch_state_changed(_active: bool) -> void:
 	_apply_localization()
 
 
+## Adjusts camera zoom, floor offset, HUD font sizing, and safe-area margins for touch vs desktop play.
 func _update_touch_framing() -> void:
 	var touch := TouchControls.is_touch_active()
 	controls_hint.visible = not touch
@@ -556,16 +630,16 @@ func _update_touch_framing() -> void:
 		_touch_camera_floor_position = FLOOR_Y - (floor_screen_y - viewport_size.y * 0.5) / scale_factor
 		camera.position.y = _touch_camera_floor_position
 		if is_instance_valid(player):
-			camera.position.x = _clamped_camera_x(player.global_position.x)
-			_update_camera(0.0)
+			camera.position.x = _clamped_camera_x(player.global_position.x, viewport_size.x)
+			_update_camera(0.0, viewport_size)
 	else:
 		camera.zoom = Vector2.ONE
 		if is_instance_valid(player):
-			camera.position = Vector2(_clamped_camera_x(player.global_position.x), _desktop_camera_position.y)
+			camera.position = Vector2(_clamped_camera_x(player.global_position.x, viewport_size.x), _desktop_camera_position.y)
 		else:
 			camera.position = _desktop_camera_position
 	var hud_labels: Array[Label] = [deck_label, hp_label, hostiles_label]
-	for i in hud_labels.size():
+	for i: int in hud_labels.size():
 		hud_labels[i].add_theme_font_size_override("font_size", 26 if touch else _desktop_hud_font_sizes[i])
 	_apply_safe_area_hud()
 	camera.reset_physics_interpolation()
@@ -575,37 +649,38 @@ func _update_touch_framing() -> void:
 func _apply_safe_area_hud() -> void:
 	if _base_hud_offsets.is_empty():
 		return
-	var insets := {"left": 0.0, "top": 0.0, "right": 0.0}
+	var insets: Dictionary = {"left": 0.0, "top": 0.0, "right": 0.0}
 	var main_node := get_tree().current_scene
 	if main_node != null and main_node.has_method("get_safe_area_insets"):
 		insets = main_node.get_safe_area_insets()
 	var pad_l := float(insets.get("left", 0.0))
 	var pad_t := float(insets.get("top", 0.0))
 	var pad_r := float(insets.get("right", 0.0))
-	hp_label.offset_left = float(_base_hud_offsets["hp_left"]) + pad_l
-	hp_label.offset_top = float(_base_hud_offsets["hp_top"]) + pad_t
-	deck_label.offset_top = float(_base_hud_offsets["deck_top"]) + pad_t
-	hostiles_label.offset_right = float(_base_hud_offsets["hostiles_right"]) - pad_r
+	hp_label.offset_left = _base_hud_offsets["hp_left"] + pad_l
+	hp_label.offset_top = _base_hud_offsets["hp_top"] + pad_t
+	deck_label.offset_top = _base_hud_offsets["deck_top"] + pad_t
+	hostiles_label.offset_right = _base_hud_offsets["hostiles_right"] - pad_r
 	hostiles_label.offset_left = hostiles_label.offset_right - 196.0
-	hostiles_label.offset_top = float(_base_hud_offsets["hostiles_top"]) + pad_t
+	hostiles_label.offset_top = _base_hud_offsets["hostiles_top"] + pad_t
 
 
-func _clamped_camera_x(target_x: float) -> float:
-	var half_view_w := (get_viewport_rect().size.x * 0.5) / maxf(camera.zoom.x, 0.1)
+func _clamped_camera_x(target_x: float, viewport_width: float) -> float:
+	var half_view_w := (viewport_width * 0.5) / maxf(camera.zoom.x, 0.1)
 	var min_x := half_view_w
 	var max_x := maxf(min_x, DECK_WIDTH - half_view_w)
 	return clampf(target_x, min_x, max_x)
 
 
-func _update_camera(delta: float) -> void:
-	var target_x := _clamped_camera_x(player.global_position.x)
+## Smoothly tracks the player horizontally across both bays and tracks high jumps in touch mode.
+func _update_camera(delta: float, view_size: Vector2) -> void:
+	var target_x := _clamped_camera_x(player.global_position.x, view_size.x)
 	if delta > 0.0:
 		camera.position.x = lerpf(camera.position.x, target_x, 1.0 - exp(-7.5 * delta))
 	else:
 		camera.position.x = target_x
 
 	if _touch_camera_enabled:
-		var half_height := get_viewport_rect().size.y * 0.5
+		var half_height := view_size.y * 0.5
 		var hero_limit := player.global_position.y + (half_height - TOUCH_JUMP_MARGIN) / camera.zoom.y
 		var return_y := move_toward(camera.position.y, _touch_camera_floor_position, delta * 480.0)
 		camera.position.y = minf(hero_limit, return_y)

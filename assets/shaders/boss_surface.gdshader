@@ -19,6 +19,10 @@ void vertex() {
 
 void fragment() {
 	vec4 tex = texture(TEXTURE, UV);
+	if (tex.a < 0.01) {
+		discard;
+	}
+
 	vec3 nm = texture(normal_map_tex, UV).rgb;
 	if (flip_normal_y) {
 		nm.g = 1.0 - nm.g;
@@ -26,12 +30,13 @@ void fragment() {
 	NORMAL_MAP = nm;
 	NORMAL_MAP_DEPTH = normal_depth;
 
-	vec3 n = normalize(nm * 2.0 - 1.0);
 	float em = texture(emission_mask, UV).r;
 	vec3 em_col = mix(emission_color.rgb, rage_color.rgb, rage_amount);
 	vec3 rgb = tex.rgb + em_col * em * emission_pulse * tex.a;
 
 	if (hit_shield > 0.001) {
+		vec3 raw_n = nm * 2.0 - 1.0;
+		vec3 n = raw_n / max(length(raw_n), 0.0001);
 		float rim = pow(clamp(1.0 - max(n.z, 0.0), 0.0, 1.0), 1.6);
 		float band = 0.6 + 0.4 * sin(UV.y * 50.0 + TIME * 22.0);
 		rgb += shield_color.rgb * (0.35 + 1.45 * rim) * band * hit_shield * tex.a;

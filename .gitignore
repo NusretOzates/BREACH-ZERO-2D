@@ -10,7 +10,12 @@ data_*/
 mono_crash.*.json
 
 # Raw source media (keep .ogv used by Godot)
-assets/videos/*.mp4
+*.mp4
+
+# Local TLS dev certs/keys for scripts/serve_web.py HTTPS testing
+*.pem
+*.key
+*.crt
 
 # Separate 3D repo & local scratch folders
 breach_zero_3d/

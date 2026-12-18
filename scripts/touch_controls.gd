@@ -1,48 +1,57 @@
 extends CanvasLayer
-## Çift modlu dokunmatik kontrol katmanı (Autoload: TouchControls).
-## - Uzay Modu: Sol serbest (floating) hareket joystick'i + Otomatik Nişan/Ateş (+ opsiyonel sağ manuel nişan) + DASH
-## - Gemi Baskını Modu: Sol serbest (floating) hareket joystick'i + Sağ (KILIÇ / ZIPLA / DODGE) butonları
-## - PC'de (dokunmatik ekranlı laptoplar dahil) klavye/fare ile gizlidir; mobilde veya ilk ekran dokunuşunda açılır.
-## - PC'de test etmek için F9 ile açıp kapatabilirsin.
+## Dual-mode touch control overlay (Autoload: `TouchControls`).
+## Provides a floating movement joystick, auto-aim/manual-aim stick, and action buttons for Space and Boarding modes,
+## plus a portrait orientation blocker that pauses active gameplay until rotated back to landscape.
 
+## Active control layout mode matching the current gameplay phase.
 enum Mode { HIDDEN, SPACE, BOARDING }
 
+## Emitted whenever [method is_touch_active] changes between touch and desktop/gamepad input.
 signal touch_state_changed(active: bool)
+## Emitted whenever the portrait orientation blocker turns on or off.
 signal orientation_block_changed(blocked: bool)
 
+## Height in viewport pixels reserved at the bottom of the screen for Boarding mode touch controls.
 const BOARDING_CONTROL_HEIGHT := 160.0
+## Background fill color for the Boarding control band and portrait orientation overlay.
 const CONTROL_PANEL_COLOR := Color(0.025, 0.055, 0.10)
-const ROTATION_BACKDROP := preload("res://assets/sprites/space/space_bg.png")
+## Resource path for the portrait orientation backdrop, lazy-loaded only while blocked to avoid pinning 4K VRAM.
+const ROTATION_BACKDROP_PATH: String = "res://assets/sprites/space/space_bg.png"
 
+## Current touch control layout mode (`HIDDEN`, `SPACE`, or `BOARDING`).
 var mode: Mode = Mode.HIDDEN
+## True when running on a mobile pointer device or after touch input has been detected.
 var touch_detected: bool = false
+## Desktop preview override toggled via `F9` (and used by headless regression tests).
 var force_show_desktop: bool = false
 
-# Space joystick çıktıları (player.gd okur)
+## Normalized movement stick vector (`[-1..1]` per axis) read by Space mode player movement.
 var move_vector: Vector2 = Vector2.ZERO
+## Normalized manual-aim stick vector (`[-1..1]` per axis) read by Space mode aiming.
 var aim_vector: Vector2 = Vector2.ZERO
 
-# Kare hızından (60/90/120/144Hz) bağımsız tek-basım kuyrukları
+# Frame-rate-independent single-tap latches consumed in _physics_process.
 var _boarding_attack_queued: bool = false
 var _boarding_dodge_queued: bool = false
 var _space_dash_queued: bool = false
 
-# Çoklu dokunma (multi-touch) parmak takibi
+# Multi-touch finger tracking.
 var _move_finger: int = -1
 var _aim_finger: int = -1
-var _button_fingers: Dictionary = {} # finger_id -> button_key
-var _active_actions: Dictionary = {} # action_name -> bool
+var _button_fingers: Dictionary[int, String] = {}
+var _active_actions: Dictionary[String, bool] = {}
 
-# Dinamik yerleşim
+# Dynamic layout geometry.
 var _move_home: Vector2 = Vector2(150, 500)
 var _move_center: Vector2 = Vector2(150, 500)
 var _aim_center: Vector2 = Vector2(1002, 500)
 var _stick_radius: float = 64.0
 var _knob_radius: float = 26.0
-var _buttons: Dictionary = {}
+var _buttons: Dictionary[String, Dictionary] = {}
 
 var _draw_layer: Control = null
 var _rotation_panel: ColorRect
+var _rotation_backdrop: TextureRect = null
 var _rotation_title: Label
 var _rotation_body: Label
 var _paused_before_rotation := false
@@ -53,11 +62,11 @@ var _last_orientation_vp := Vector2.ZERO
 func _ready() -> void:
 	layer = 25
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	# Windows dokunmatik laptoplarda fareyi kilitlememek için yalnızca mobil OS'te baştan aç;
-	# mobil web tarayıcılarında ilk InputEventScreenTouch ile anında açılır.
+	# Enable at startup only on mobile pointers so touchscreen Windows laptops keep mouse/KB control;
+	# mobile web browsers also auto-enable on the first InputEventScreenTouch.
 	_has_mobile_pointer = OS.has_feature("mobile")
 	if OS.has_feature("web"):
-		_has_mobile_pointer = OS.has_feature("web_android") or OS.has_feature("web_ios") or bool(JavaScriptBridge.eval("matchMedia('(pointer: coarse)').matches", true))
+		_has_mobile_pointer = OS.has_feature("web_android") or OS.has_feature("web_ios") or bool(JavaScriptBridge.eval("typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches", true))
 	touch_detected = _has_mobile_pointer
 
 	_draw_layer = Control.new()
@@ -74,18 +83,27 @@ func _ready() -> void:
 	_update_orientation.call_deferred()
 
 
+func _exit_tree() -> void:
+	if Locale.language_changed.is_connected(_on_language_changed):
+		Locale.language_changed.disconnect(_on_language_changed)
+	var vp := get_viewport()
+	if vp != null and vp.size_changed.is_connected(_on_viewport_size_changed):
+		vp.size_changed.disconnect(_on_viewport_size_changed)
+
+
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		_release_all_inputs()
 
 
 func _on_language_changed(_lang: String) -> void:
-	if _draw_layer:
+	if _draw_layer != null:
 		_draw_layer.queue_redraw()
 	_rotation_title.text = Locale.t("rotate_title")
 	_rotation_body.text = Locale.t("rotate_body")
 
 
+## Returns true while the portrait orientation blocker is visible and pausing gameplay.
 func is_orientation_blocked() -> bool:
 	return is_instance_valid(_rotation_panel) and _rotation_panel.visible
 
@@ -97,14 +115,13 @@ func _create_rotation_panel() -> void:
 	_rotation_panel.hide()
 	add_child(_rotation_panel)
 
-	var backdrop := TextureRect.new()
-	backdrop.texture = ROTATION_BACKDROP
-	backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	backdrop.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	backdrop.modulate = Color(0.37, 0.45, 0.61)
-	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_rotation_panel.add_child(backdrop)
-	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_rotation_backdrop = TextureRect.new()
+	_rotation_backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_rotation_backdrop.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_rotation_backdrop.modulate = Color(0.37, 0.45, 0.61)
+	_rotation_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_rotation_panel.add_child(_rotation_backdrop)
+	_rotation_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var center := CenterContainer.new()
 	_rotation_panel.add_child(center)
@@ -160,6 +177,7 @@ func _draw_rotation_icon(icon: Control) -> void:
 	icon.draw_line(arrow_tip, arrow_tail + arc_radial * 11.0, cyan, 7.0, true)
 
 
+## Toggles the portrait orientation blocker, preserving prior pause state and lazy-loading the 4K backdrop.
 func _update_orientation() -> void:
 	var frame := get_viewport().get_visible_rect().size
 	var blocked := is_touch_active() and frame.y > frame.x
@@ -172,6 +190,8 @@ func _update_orientation() -> void:
 		get_tree().paused = true
 	else:
 		get_tree().paused = _paused_before_rotation
+	if is_instance_valid(_rotation_backdrop):
+		_rotation_backdrop.texture = load(ROTATION_BACKDROP_PATH) as Texture2D if blocked else null
 	_rotation_panel.visible = blocked
 	orientation_block_changed.emit(blocked)
 	_update_visibility()
@@ -183,10 +203,12 @@ func _on_viewport_size_changed() -> void:
 	_update_orientation()
 
 
+## Returns true when touch controls are enabled via touch detection or the desktop `F9` override.
 func is_touch_active() -> bool:
 	return touch_detected or force_show_desktop
 
 
+## Consumes and returns the latched Boarding sword-slash tap for the current physics tick.
 func consume_boarding_attack() -> bool:
 	if _boarding_attack_queued:
 		_boarding_attack_queued = false
@@ -194,6 +216,7 @@ func consume_boarding_attack() -> bool:
 	return false
 
 
+## Consumes and returns the latched Boarding dodge tap for the current physics tick.
 func consume_boarding_dodge() -> bool:
 	if _boarding_dodge_queued:
 		_boarding_dodge_queued = false
@@ -201,6 +224,7 @@ func consume_boarding_dodge() -> bool:
 	return false
 
 
+## Consumes and returns the latched Space dash tap for the current physics tick.
 func consume_space_dash() -> bool:
 	if _space_dash_queued:
 		_space_dash_queued = false
@@ -208,6 +232,7 @@ func consume_space_dash() -> bool:
 	return false
 
 
+## Switches the active touch layout to [param new_mode], releasing held inputs and rebuilding button geometry.
 func set_mode(new_mode: Mode) -> void:
 	if mode == new_mode:
 		return
@@ -218,16 +243,20 @@ func set_mode(new_mode: Mode) -> void:
 
 
 func _update_visibility() -> void:
+	if _draw_layer == null:
+		return
 	_draw_layer.visible = is_touch_active() and mode != Mode.HIDDEN and not get_tree().paused
-	if _draw_layer:
-		_draw_layer.queue_redraw()
+	_draw_layer.queue_redraw()
 
 
 func _process(_delta: float) -> void:
 	var cur_vp := get_viewport().get_visible_rect().size
 	if cur_vp != _last_orientation_vp:
 		_last_orientation_vp = cur_vp
+		_rebuild_layout()
 		_update_orientation()
+	if _draw_layer == null:
+		return
 	var should_show := is_touch_active() and mode != Mode.HIDDEN and not get_tree().paused
 	if _draw_layer.visible != should_show:
 		if not should_show:
@@ -236,8 +265,8 @@ func _process(_delta: float) -> void:
 		_draw_layer.queue_redraw()
 
 
-func _get_safe_insets(vp: Vector2) -> Dictionary:
-	var zero := {"left": 0.0, "top": 0.0, "right": 0.0, "bottom": 0.0}
+func _get_safe_insets(vp: Vector2) -> Dictionary[String, float]:
+	var zero: Dictionary[String, float] = {"left": 0.0, "top": 0.0, "right": 0.0, "bottom": 0.0}
 	if DisplayServer.get_name() == "headless":
 		return zero
 	var safe := Rect2(DisplayServer.get_display_safe_area())
@@ -245,24 +274,27 @@ func _get_safe_insets(vp: Vector2) -> Dictionary:
 	if safe.size.x <= 0.0 or safe.size.y <= 0.0 or screen.x <= 0.0 or screen.y <= 0.0:
 		return zero
 	var to_ui := vp / screen
-	return {
+	var result: Dictionary[String, float] = {
 		"left": maxf(0.0, safe.position.x * to_ui.x),
 		"top": maxf(0.0, safe.position.y * to_ui.y),
 		"right": maxf(0.0, (screen.x - safe.end.x) * to_ui.x),
 		"bottom": maxf(0.0, (screen.y - safe.end.y) * to_ui.y),
 	}
+	return result
 
 
+## Recomputes stick and button hitboxes for the current viewport size, safe-area insets, and [member mode].
 func _rebuild_layout() -> void:
 	var vp := get_viewport().get_visible_rect().size
 	if vp.x <= 0 or vp.y <= 0:
 		vp = Vector2(1152, 648)
 
 	var insets := _get_safe_insets(vp)
-	var pad_l := maxf(36.0, vp.x * 0.04) + float(insets["left"])
-	var pad_r := maxf(36.0, vp.x * 0.04) + float(insets["right"])
-	var pad_t := float(insets["top"])
-	var pad_y := maxf(30.0, vp.y * 0.05) + float(insets["bottom"])
+	var pad_l := maxf(36.0, vp.x * 0.04) + insets["left"]
+	var pad_r := maxf(36.0, vp.x * 0.04) + insets["right"]
+	var pad_t := insets["top"]
+	var pad_b := insets["bottom"]
+	var pad_y := maxf(30.0, vp.y * 0.05) + pad_b
 	_stick_radius = clampf(minf(vp.x, vp.y) * 0.105, 54.0, 74.0)
 	_knob_radius = _stick_radius * 0.42
 
@@ -272,8 +304,8 @@ func _rebuild_layout() -> void:
 	_aim_center = Vector2(vp.x - pad_r - _stick_radius - 26.0, vp.y - pad_y - _stick_radius - 12.0)
 
 	_buttons.clear()
-	# Pause butonu: Boss HP barı veya DeckLabel ile çakışmaması için sol üst HP'nin altında
-	var pause_pos := Vector2(70.0 + float(insets["left"]), (128.0 if mode == Mode.SPACE else 95.0) + pad_t)
+	# Pause button sits below the top-left HP label so it never overlaps the boss bar or DeckLabel.
+	var pause_pos := Vector2(70.0 + insets["left"], (128.0 if mode == Mode.SPACE else 95.0) + pad_t)
 	_buttons["pause"] = {
 		"pos": pause_pos,
 		"radius": 34.0,
@@ -294,11 +326,13 @@ func _rebuild_layout() -> void:
 			"tap_only": true,
 		}
 	elif mode == Mode.BOARDING:
+		var control_top := vp.y - BOARDING_CONTROL_HEIGHT
+		var bottom_shift := minf(pad_b, 32.0)
 		var right_x := vp.x - pad_r - 48.0
-		var right_y := vp.y - BOARDING_CONTROL_HEIGHT * 0.5
+		var right_y := vp.y - BOARDING_CONTROL_HEIGHT * 0.5 - bottom_shift
 		_stick_radius = 47.0
 		_knob_radius = 20.0
-		_move_home = Vector2(pad_l + 62.0, right_y - 3.0)
+		_move_home = Vector2(pad_l + 62.0, maxf(control_top + _stick_radius, right_y - 3.0))
 		if _move_finger == -1:
 			_move_center = _move_home
 		_buttons["slash"] = {
@@ -326,7 +360,7 @@ func _rebuild_layout() -> void:
 			"tap_only": true,
 		}
 
-	if _draw_layer:
+	if _draw_layer != null:
 		_draw_layer.queue_redraw()
 
 
@@ -341,8 +375,21 @@ func _input(event: InputEvent) -> void:
 			touch_state_changed.emit(is_touch_active())
 			get_viewport().set_input_as_handled()
 			return
-		# Gerçek klavye tuşu basıldığında dokunmatik modu (F9 zorlaması yoksa) kapat (4.7+ DEVICE_ID_EMULATION kontrolü)
+		# Auto-hide touch UI on real physical keyboard input (4.7+ DEVICE_ID_EMULATION check).
 		if touch_detected and not _has_mobile_pointer and not force_show_desktop and event.device != InputEvent.DEVICE_ID_EMULATION:
+			touch_detected = false
+			_release_all_inputs()
+			_update_orientation()
+			_update_visibility()
+			touch_state_changed.emit(is_touch_active())
+
+	if touch_detected and not force_show_desktop:
+		var is_real_gamepad := false
+		if event is InputEventJoypadButton:
+			is_real_gamepad = (event as InputEventJoypadButton).pressed
+		elif event is InputEventJoypadMotion:
+			is_real_gamepad = absf((event as InputEventJoypadMotion).axis_value) > 0.35
+		if is_real_gamepad:
 			touch_detected = false
 			_release_all_inputs()
 			_update_orientation()
@@ -359,14 +406,24 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 
+	var is_paused := get_tree().paused
+	if is_paused:
+		if _draw_layer != null and _draw_layer.visible:
+			_release_all_inputs()
+			_draw_layer.visible = false
+		return
+
+	var input_enabled := _draw_layer != null and _draw_layer.visible
+	if not input_enabled:
+		return
+
 	if event is InputEventScreenTouch:
-		if _draw_layer.visible:
-			if _handle_pointer(event.index, event.position, event.pressed, false):
-				get_viewport().set_input_as_handled()
-	elif event is InputEventScreenDrag and _draw_layer.visible:
+		if _handle_pointer(event.index, event.position, event.pressed, false):
+			get_viewport().set_input_as_handled()
+	elif event is InputEventScreenDrag:
 		if _handle_pointer(event.index, event.position, true, true):
 			get_viewport().set_input_as_handled()
-	elif force_show_desktop and _draw_layer.visible:
+	elif force_show_desktop:
 		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 			if _handle_pointer(99, event.position, event.pressed, false):
 				get_viewport().set_input_as_handled()
@@ -375,6 +432,7 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 
 
+## Routes touch/simulated pointer down, drag, and release events to buttons and floating joysticks.
 func _handle_pointer(finger_id: int, pos: Vector2, pressed: bool, is_drag: bool) -> bool:
 	var handled := false
 	if not pressed:
@@ -410,6 +468,7 @@ func _handle_pointer(finger_id: int, pos: Vector2, pressed: bool, is_drag: bool)
 	var hit_key := _hit_test_button(pos, 1.15)
 	if hit_key != "":
 		if hit_key == "pause":
+			_release_all_inputs()
 			_trigger_pause_action()
 			return true
 		_button_fingers[finger_id] = hit_key
@@ -425,15 +484,16 @@ func _handle_pointer(finger_id: int, pos: Vector2, pressed: bool, is_drag: bool)
 		_draw_layer.queue_redraw()
 		return true
 
-	# Gemi baskınında joystick yalnızca kontrol şeridinde başlar.
+	# In Boarding mode, only start the movement stick inside the reserved bottom control strip.
 	var vp := get_viewport().get_visible_rect().size
 	var control_top := vp.y - BOARDING_CONTROL_HEIGHT if mode == Mode.BOARDING else 140.0
 	if pos.x < vp.x * 0.5 and pos.y > control_top and _move_finger == -1:
 		_move_finger = finger_id
 		var min_y := control_top + _stick_radius if mode == Mode.BOARDING else control_top
+		var max_y := maxf(min_y, vp.y - _stick_radius - 24.0)
 		_move_center = Vector2(
-			clampf(pos.x, _stick_radius + 16.0, vp.x * 0.45),
-			clampf(pos.y, min_y, vp.y - _stick_radius - 24.0)
+			clampf(pos.x, _stick_radius + 16.0, maxf(_stick_radius + 16.0, vp.x * 0.45)),
+			clampf(pos.y, min_y, max_y)
 		)
 		_update_move_stick(pos)
 		_draw_layer.queue_redraw()
@@ -450,7 +510,7 @@ func _handle_pointer(finger_id: int, pos: Vector2, pressed: bool, is_drag: bool)
 
 func _trigger_pause_action() -> void:
 	var ev_down := InputEventAction.new()
-	ev_down.action = "ui_cancel"
+	ev_down.action = &"ui_cancel"
 	ev_down.pressed = true
 	Input.parse_input_event(ev_down)
 	call_deferred("_release_pause_action")
@@ -458,7 +518,7 @@ func _trigger_pause_action() -> void:
 
 func _release_pause_action() -> void:
 	var ev_up := InputEventAction.new()
-	ev_up.action = "ui_cancel"
+	ev_up.action = &"ui_cancel"
 	ev_up.pressed = false
 	Input.parse_input_event(ev_up)
 
@@ -468,7 +528,8 @@ func _hit_test_button(pos: Vector2, margin_mult: float) -> String:
 	var best_dist := INF
 	for key: String in _buttons.keys():
 		var btn: Dictionary = _buttons[key]
-		var d := pos.distance_to(btn["pos"])
+		var btn_pos: Vector2 = btn["pos"]
+		var d := pos.distance_to(btn_pos)
 		if d <= float(btn["radius"]) * margin_mult and d < best_dist:
 			best_dist = d
 			best_key = key
@@ -493,11 +554,12 @@ func _update_aim_stick(pos: Vector2) -> void:
 	aim_vector = delta / _stick_radius
 
 
+## Synchronizes held virtual buttons and Boarding stick axes with Godot's InputMap actions.
 func _sync_button_actions() -> void:
-	var pressed_now: Dictionary = {}
+	var pressed_now: Dictionary[String, bool] = {}
 	for key: String in _button_fingers.values():
-		if _buttons.has(key) and not _buttons[key]["tap_only"] and _buttons[key]["action"] != "":
-			pressed_now[_buttons[key]["action"]] = true
+		if _buttons.has(key) and not bool(_buttons[key]["tap_only"]) and str(_buttons[key]["action"]) != "":
+			pressed_now[str(_buttons[key]["action"])] = true
 
 	if mode == Mode.BOARDING:
 		if move_vector.x < -0.22:
@@ -517,6 +579,7 @@ func _sync_button_actions() -> void:
 		_active_actions[act] = want
 
 
+## Resets all tracked fingers, queued tap latches, and pressed InputMap actions.
 func _release_all_inputs() -> void:
 	_move_finger = -1
 	_aim_finger = -1
@@ -545,9 +608,20 @@ func _on_draw_controls() -> void:
 		_draw_layer.draw_line(Vector2(0.0, top), Vector2(frame.x, top), Color(0.24, 0.54, 0.66), 2.0)
 		_draw_joystick(_move_center, move_vector, Color(0.3, 0.85, 1.0), Locale.t("touch_move"), font, _move_finger != -1)
 		var hint := Locale.t("boarding_controls_touch")
-		var hint_size := font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
-		var hint_center := (frame.x * 0.45 + 30.0)
-		_draw_layer.draw_string(font, Vector2(hint_center - hint_size.x * 0.5, top + 28.0), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.72, 0.88, 0.96))
+		var left_bound := _move_home.x + _stick_radius + 14.0
+		var right_bound := frame.x * 0.72
+		if _buttons.has("dodge"):
+			var dodge_btn: Dictionary = _buttons["dodge"]
+			var dodge_pos: Vector2 = dodge_btn["pos"]
+			right_bound = dodge_pos.x - float(dodge_btn["radius"]) - 14.0
+		var avail_w := maxf(120.0, right_bound - left_bound)
+		var hint_font_size := 20
+		var hint_size := font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, hint_font_size)
+		while hint_font_size > 12 and hint_size.x > avail_w:
+			hint_font_size -= 1
+			hint_size = font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, hint_font_size)
+		var hint_center := (left_bound + right_bound) * 0.5
+		_draw_layer.draw_string(font, Vector2(hint_center - hint_size.x * 0.5, top + 28.0), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, hint_font_size, Color(0.72, 0.88, 0.96))
 
 	var active_keys := _button_fingers.values()
 	for key: String in _buttons.keys():

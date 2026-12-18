@@ -3,14 +3,16 @@ extends Node
 ## Supports switching between English ("en") and Turkish ("tr") at runtime
 ## and persists the selected language to user://settings.cfg.
 
+## Emitted whenever the active language changes via [method set_language].
 signal language_changed(lang: String)
 
+## Path to the shared user settings file storing `[general] language` alongside audio preferences.
 const SETTINGS_PATH := "user://settings.cfg"
+## Ordered list of supported ISO language codes cycled by [method toggle_language].
 const SUPPORTED_LANGUAGES: Array[String] = ["en", "tr"]
 
-## Key-first translation table: key -> { lang -> text }
-## Adding a new key keeps all translations side-by-side so none are missed.
-const TRANSLATIONS: Dictionary = {
+## Key-first translation table (`key -> { lang -> text }`) keeping all locales side-by-side.
+const TRANSLATIONS: Dictionary[String, Dictionary] = {
 	"game_title": {
 		"en": "BREACH ZERO",
 		"tr": "BREACH ZERO",
@@ -241,6 +243,7 @@ const TRANSLATIONS: Dictionary = {
 	},
 }
 
+## Currently active locale code (one of [constant SUPPORTED_LANGUAGES]).
 var current_lang: String = "en"
 
 
@@ -248,13 +251,15 @@ func _ready() -> void:
 	_load_language()
 
 
+## Returns the localized string for [param key], falling back to `"en"` and then to [param key] itself.
 func t(key: String) -> String:
 	var entry: Dictionary = TRANSLATIONS.get(key, {})
 	if entry.has(current_lang):
-		return entry[current_lang]
-	return entry.get("en", key)
+		return str(entry[current_lang])
+	return str(entry.get("en", key))
 
 
+## Switches the active language to [param lang], persists it to [constant SETTINGS_PATH], and emits [signal language_changed].
 func set_language(lang: String) -> void:
 	if lang not in SUPPORTED_LANGUAGES or lang == current_lang:
 		return
@@ -263,6 +268,7 @@ func set_language(lang: String) -> void:
 	language_changed.emit(current_lang)
 
 
+## Advances to the next locale in [constant SUPPORTED_LANGUAGES] and persists the change.
 func toggle_language() -> void:
 	var next_index := (SUPPORTED_LANGUAGES.find(current_lang) + 1) % SUPPORTED_LANGUAGES.size()
 	set_language(SUPPORTED_LANGUAGES[next_index])
@@ -280,4 +286,6 @@ func _save_language() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(SETTINGS_PATH)
 	cfg.set_value("general", "language", current_lang)
-	cfg.save(SETTINGS_PATH)
+	var err := cfg.save(SETTINGS_PATH)
+	if err != OK:
+		push_warning("Locale: failed to save language setting to %s (err %d)" % [SETTINGS_PATH, err])

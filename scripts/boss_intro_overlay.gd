@@ -1,6 +1,8 @@
 extends ColorRect
-## Boss intro videosunu tam ekran (16:9 oranını koruyarak) oynatır ve atlamayı (skip) yönetir.
+## Full-screen 16:9 boss intro video overlay with guarded skip input and orientation-block syncing.
+## Routes video audio through the `SFX` bus and disconnects from `TouchControls` on exit.
 
+## Emitted once playback completes, is skipped, or receives a null stream.
 signal intro_finished
 
 @onready var video_player: VideoStreamPlayer = $AspectContainer/VideoPlayer
@@ -13,10 +15,21 @@ var _skip_delay: float = 0.0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
+	video_player.bus = &"SFX"
 	video_player.finished.connect(_finish_intro)
 	TouchControls.orientation_block_changed.connect(_on_orientation_block_changed)
 
 
+func _exit_tree() -> void:
+	if _is_playing and is_instance_valid(video_player):
+		_is_playing = false
+		video_player.stop()
+		video_player.stream = null
+	if TouchControls.orientation_block_changed.is_connected(_on_orientation_block_changed):
+		TouchControls.orientation_block_changed.disconnect(_on_orientation_block_changed)
+
+
+## Starts playback of [param stream] with a short skip guard, or emits [signal intro_finished] immediately if null.
 func play_intro(stream: VideoStream) -> void:
 	if stream == null:
 		intro_finished.emit()
@@ -76,6 +89,7 @@ func _input(event: InputEvent) -> void:
 			_finish_intro()
 
 
+## Stops video playback, releases the stream reference, hides the overlay, and emits [signal intro_finished].
 func _finish_intro() -> void:
 	if not _is_playing:
 		return

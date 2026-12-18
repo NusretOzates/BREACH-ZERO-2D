@@ -98,7 +98,6 @@ tank_enemy_scene = ExtResource("11_tank_enemy")
 boss_scene = ExtResource("12_boss")
 explosion_scene = ExtResource("3_jyhfs")
 pickup_scene = ExtResource("10_pickup")
-debug_fast_bosses = true
 
 [node name="BackgroundLayer" type="CanvasLayer" parent="." unique_id=167453426]
 layer = -1

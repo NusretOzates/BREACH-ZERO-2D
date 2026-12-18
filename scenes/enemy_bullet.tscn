@@ -6,6 +6,9 @@
 radius = 7.0
 
 [node name="EnemyBullet" type="Area2D"]
+collision_layer = 0
+collision_mask = 32
+monitorable = false
 script = ExtResource("1_enemy_bullet")
 
 [node name="OuterGlow" type="Polygon2D" parent="."]

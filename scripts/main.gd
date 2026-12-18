@@ -1,17 +1,25 @@
 extends Node2D
-## Main game controller.
-## Spawns enemies around the arena edges, tracks score, and handles Game Over / Restart.
+## Root orchestrator for BREACH ZERO's dual-phase space-shooter and side-scrolling boarding loop.
+## Coordinates enemy waves, 5 sector bosses, boss intro cutscenes, boarding transitions, upgrades, audio buses, and persistence.
 
+## Standard fast drone enemy scene spawned during space waves.
 @export var enemy_scene: PackedScene
+## Heavy armored tank enemy scene unlocked after score 10 or Boss 1.
 @export var tank_enemy_scene: PackedScene
+## Shared boss scene configured per sector index (0..4) with lazy-loaded textures.
 @export var boss_scene: PackedScene
+## Reusable one-shot explosion particle scene for enemy kills and boss chain-blasts.
 @export var explosion_scene: PackedScene
+## Space power-up crate scene (Health, Rapid Fire, Rocket Volley).
 @export var pickup_scene: PackedScene
+## Hard lower floor for the space enemy spawn timer interval in seconds.
 @export var min_spawn_wait: float = 0.34
+## Debug-only toggle (gated by [method OS.is_debug_build]) that compresses boss score gaps for testing.
 @export var debug_fast_bosses: bool = false
 
 const BOSS_DEFEAT_EFFECTS := preload("res://scenes/boss_defeat_effects.tscn")
 const MINI_BOSS_SCENE := preload("res://scenes/mini_boss_enemy.tscn")
+## Lazy-loaded boarding arena scene paths indexed by sector boss index (0..4).
 const BOARDING_LEVEL_PATHS: Array[String] = [
 	"res://scenes/boarding_arena.tscn",
 	"res://scenes/boarding_charger.tscn",
@@ -19,6 +27,7 @@ const BOARDING_LEVEL_PATHS: Array[String] = [
 	"res://scenes/boarding_prism.tscn",
 	"res://scenes/boarding_overlord.tscn",
 ]
+## Lazy-loaded Ogg Theora boss intro video paths played once per boss per run.
 const BOSS_INTRO_PATHS: Array[String] = [
 	"res://assets/videos/sentinel_intro.ogv",
 	"res://assets/videos/crimson_charger_intro.ogv",
@@ -26,6 +35,7 @@ const BOSS_INTRO_PATHS: Array[String] = [
 	"res://assets/videos/prism_core_intro.ogv",
 	"res://assets/videos/apex_overlord_intro.ogv",
 ]
+## Lazy-loaded space backdrop textures crossfaded when advancing between sectors.
 const SPACE_BG_PATHS: Array[String] = [
 	"res://assets/sprites/space/space_bg.png",
 	"res://assets/sprites/space/space_bg_charger.png",
@@ -47,15 +57,23 @@ const WARMUP_SHADERS: Array[Shader] = [
 	preload("res://assets/shaders/boarding_enemy_theme.gdshader"),
 	preload("res://assets/shaders/boarding_deck_25d.gdshader"),
 ]
+## Post-boss score deltas required to trigger each Loop 1 sector boss (0..4).
 const BOSS_SCORE_GAPS: Array[int] = [85, 145, 200, 290, 380]
+## Post-boss score delta required for every boss in Loop 2 and beyond.
 const LOOP_BOSS_SCORE_GAP: int = 430
+## Compressed score gaps used only when [member debug_fast_bosses] and [method OS.is_debug_build] are both true.
 const DEBUG_BOSS_SCORE_GAPS: Array[int] = [20, 35, 50, 65, 80]
+## Space wave spawn intervals in seconds indexed by current sector (0..4).
 const WAVE_SPAWN_INTERVALS: Array[float] = [0.78, 0.62, 0.52, 0.45, 0.40]
+## Space wave spawn interval in seconds during Loop 2+.
 const LOOP_SPAWN_INTERVAL: float = 0.36
 const TANK_SPAWN_CHANCE: float = 0.15
+## Probability of spawning an unlocked Mini-Boss enemy based on defeated boss count (0..4).
 const MINI_BOSS_CHANCES: Array[float] = [0.0, 0.15, 0.22, 0.28, 0.35]
-const MAX_SPACE_ENEMIES: int = 36
-const MAX_ACTIVE_EXPLOSIONS: int = 14
+## Maximum active space enemies allowed concurrently (mirrors [constant Enemy.MAX_ACTIVE_ENEMIES]).
+const MAX_SPACE_ENEMIES: int = Enemy.MAX_ACTIVE_ENEMIES
+## Maximum active explosions allowed concurrently (mirrors [constant Explosion.MAX_ACTIVE_EXPLOSIONS]).
+const MAX_ACTIVE_EXPLOSIONS: int = Explosion.MAX_ACTIVE_EXPLOSIONS
 
 const SAVE_PATH := "user://save.cfg"
 const SETTINGS_PATH := "user://settings.cfg"
@@ -68,23 +86,24 @@ var _last_best_save_ms: int = 0
 var _music_muted: bool = false
 var _sfx_muted: bool = false
 var _hit_stop_active: bool = false
-var _ui_button_tweens: Dictionary = {}
-var _base_hud_offsets: Dictionary = {}
+var _ui_button_tweens: Dictionary[int, Tween] = {}
+var _base_hud_offsets: Dictionary[StringName, Variant] = {}
 var next_boss_index: int = 0
 var next_boss_score: int = BOSS_SCORE_GAPS[0]
 var active_boss: Boss = null
 var active_boarding: BoardingArena = null
-var _boss_incoming := false
-var _boss_defeat_pending := false
-var _played_boss_intros: Dictionary = {}
+var _boss_incoming: bool = false
+var _boss_defeat_pending: bool = false
+var _played_boss_intros: Dictionary[int, bool] = {}
 var _pending_wreck: Node2D = null
 var _warning_mode: String = "boss"
 var _breach_boss_name: String = ""
 var _restarting: bool = false
 var _last_enemy_shoot_ms: int = 0
 var _bg_fade_tween: Tween = null
+var _fade_tween: Tween = null
 var _current_bg_sector: int = 0
-var _boarding_transition_active := false
+var _boarding_transition_active: bool = false
 
 @onready var background_layer: CanvasLayer = $BackgroundLayer
 @onready var space_backdrop: TextureRect = $BackgroundLayer/SpaceBackdrop
@@ -95,8 +114,8 @@ var _boarding_transition_active := false
 @onready var start_best_label: Label = $OverlayHUD/StartPanel/StartBox/BestLabel
 @onready var start_button: Button = $OverlayHUD/StartPanel/StartBox/StartButton
 @onready var start_language_button: Button = $OverlayHUD/StartPanel/StartBox/LanguageButton
-@onready var camera: Camera2D = $Camera2D
-@onready var player: CharacterBody2D = $Player
+@onready var camera: ShakeCamera2D = $Camera2D
+@onready var player: Player = $Player
 @onready var spawn_timer: Timer = $SpawnTimer
 @onready var pickup_spawn_timer: Timer = $PickupSpawnTimer
 @onready var score_label: Label = $HUD/ScoreLabel
@@ -164,13 +183,13 @@ func _ready() -> void:
 	_warmup_webgl_shaders.call_deferred()
 
 
+## Applies Godot 4.8 Theme Sounds and offset_transform spring polish to all OverlayHUD buttons.
 func _setup_overlay_ui_polish() -> void:
-	# Godot 4.8 Theme Sounds + Control.offset_transform button juice for all OverlayHUD menus.
 	var ui_theme := Theme.new()
 	ui_theme.set_sound(&"pressed_sound", &"Button", UI_CLICK_SFX)
 	ui_theme.set_sound(&"hover_sound", &"Button", UI_HOVER_SFX)
 	ui_theme.set_sound(&"focus_sound", &"Button", UI_HOVER_SFX)
-	for child in overlay_hud.get_children():
+	for child: Node in overlay_hud.get_children():
 		if child is Control:
 			var ctrl := child as Control
 			if ctrl.theme == null:
@@ -180,7 +199,7 @@ func _setup_overlay_ui_polish() -> void:
 		cards_row.theme.set_sound(&"pressed_sound", &"Button", UI_CLICK_SFX)
 		cards_row.theme.set_sound(&"hover_sound", &"Button", UI_HOVER_SFX)
 		cards_row.theme.set_sound(&"focus_sound", &"Button", UI_HOVER_SFX)
-	for node in overlay_hud.find_children("*", "BaseButton", true, false):
+	for node: Node in overlay_hud.find_children("*", "BaseButton", true, false):
 		var btn := node as BaseButton
 		btn.offset_transform_enabled = true
 		btn.offset_transform_pivot_ratio = Vector2(0.5, 0.5)
@@ -189,14 +208,21 @@ func _setup_overlay_ui_polish() -> void:
 		btn.focus_entered.connect(_animate_ui_button.bind(btn, Vector2(1.05, 1.05), 0.10))
 		btn.focus_exited.connect(_animate_ui_button.bind(btn, Vector2.ONE, 0.12))
 		btn.button_down.connect(_animate_ui_button.bind(btn, Vector2(0.95, 0.95), 0.06))
-		btn.button_up.connect(_animate_ui_button.bind(btn, Vector2(1.05, 1.05) if btn.is_hovered() or btn.has_focus() else Vector2.ONE, 0.10))
+		btn.button_up.connect(_on_ui_button_up.bind(btn))
+
+
+func _on_ui_button_up(btn: BaseButton) -> void:
+	if not is_instance_valid(btn):
+		return
+	var target_scale := Vector2(1.05, 1.05) if (btn.is_hovered() or btn.has_focus()) else Vector2.ONE
+	_animate_ui_button(btn, target_scale, 0.10)
 
 
 func _animate_ui_button(btn: BaseButton, target_scale: Vector2, duration: float) -> void:
 	if not is_instance_valid(btn) or not btn.is_inside_tree():
 		return
 	var id := btn.get_instance_id()
-	var prev: Tween = _ui_button_tweens.get(id)
+	var prev: Tween = _ui_button_tweens.get(id, null)
 	if is_instance_valid(prev):
 		prev.kill()
 	var tw := btn.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_ignore_time_scale(true)
@@ -206,16 +232,17 @@ func _animate_ui_button(btn: BaseButton, target_scale: Vector2, duration: float)
 
 func _cache_base_hud_offsets() -> void:
 	_base_hud_offsets = {
-		"score": Vector2(score_label.offset_left, score_label.offset_top),
-		"health": Vector2(health_label.offset_left, health_label.offset_top),
-		"best": Vector2(best_score_label.offset_right, best_score_label.offset_top),
-		"boss_top": boss_bar_container.offset_top,
-		"warn_top": warning_label.offset_top,
+		&"score": Vector2(score_label.offset_left, score_label.offset_top),
+		&"health": Vector2(health_label.offset_left, health_label.offset_top),
+		&"best": Vector2(best_score_label.offset_right, best_score_label.offset_top),
+		&"boss_top": boss_bar_container.offset_top,
+		&"warn_top": warning_label.offset_top,
 	}
 
 
-func get_safe_area_insets() -> Dictionary:
-	var zero := {"left": 0.0, "top": 0.0, "right": 0.0, "bottom": 0.0}
+## Returns display safe-area insets converted into UI viewport coordinates (`left`, `top`, `right`, `bottom`).
+func get_safe_area_insets() -> Dictionary[String, float]:
+	var zero: Dictionary[String, float] = {"left": 0.0, "top": 0.0, "right": 0.0, "bottom": 0.0}
 	if DisplayServer.get_name() == "headless":
 		return zero
 	var safe := Rect2(DisplayServer.get_display_safe_area())
@@ -241,9 +268,9 @@ func _apply_safe_area_hud() -> void:
 	var pad_l: float = insets["left"]
 	var pad_t: float = insets["top"]
 	var pad_r: float = insets["right"]
-	var base_score: Vector2 = _base_hud_offsets["score"]
-	var base_health: Vector2 = _base_hud_offsets["health"]
-	var base_best: Vector2 = _base_hud_offsets["best"]
+	var base_score: Vector2 = _base_hud_offsets[&"score"]
+	var base_health: Vector2 = _base_hud_offsets[&"health"]
+	var base_best: Vector2 = _base_hud_offsets[&"best"]
 	score_label.offset_left = base_score.x + pad_l
 	score_label.offset_top = base_score.y + pad_t
 	health_label.offset_left = base_health.x + pad_l
@@ -251,20 +278,24 @@ func _apply_safe_area_hud() -> void:
 	best_score_label.offset_right = base_best.x - pad_r
 	best_score_label.offset_left = best_score_label.offset_right - 240.0
 	best_score_label.offset_top = base_best.y + pad_t
-	boss_bar_container.offset_top = float(_base_hud_offsets["boss_top"]) + pad_t
-	warning_label.offset_top = float(_base_hud_offsets["warn_top"]) + pad_t
+	boss_bar_container.offset_top = float(_base_hud_offsets[&"boss_top"]) + pad_t
+	warning_label.offset_top = float(_base_hud_offsets[&"warn_top"]) + pad_t
 
 
+## Coroutine that briefly slows [member Engine.time_scale] to [param slow_scale] for [param duration] real seconds.
 func trigger_hit_stop(duration: float = 0.055, slow_scale: float = 0.05) -> void:
 	if _hit_stop_active or DisplayServer.get_name() == "headless":
 		return
 	_hit_stop_active = true
 	Engine.time_scale = slow_scale
 	await get_tree().create_timer(duration, true, false, true).timeout
+	if not is_inside_tree():
+		return
 	Engine.time_scale = 1.0
 	_hit_stop_active = false
 
 
+## Triggers gamepad rumble ([param weak], [param strong], [param duration]) and optional mobile haptic vibration ([param handheld_ms]).
 func trigger_rumble(weak: float, strong: float, duration: float, handheld_ms: int = 0) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
@@ -328,18 +359,14 @@ func _exit_tree() -> void:
 
 func _notification(what: int) -> void:
 	match what:
-		NOTIFICATION_APPLICATION_PAUSED:
+		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
 			_flush_best_score(true)
-			if DisplayServer.get_name() != "headless" and is_instance_valid(pause_panel) and pause_panel.has_method("open_pause_if_possible"):
-				pause_panel.open_pause_if_possible()
-		NOTIFICATION_APPLICATION_FOCUS_OUT:
-			_flush_best_score(true)
-			if DisplayServer.get_name() != "headless" and is_instance_valid(pause_panel) and pause_panel.has_method("open_pause_if_possible"):
+			if DisplayServer.get_name() != "headless" and is_instance_valid(pause_panel) and pause_panel.has_method(&"open_pause_if_possible"):
 				pause_panel.open_pause_if_possible()
 		NOTIFICATION_WM_GO_BACK_REQUEST:
-			if start_panel.visible:
+			if is_instance_valid(start_panel) and start_panel.visible:
 				get_tree().quit()
-			elif is_instance_valid(pause_panel) and pause_panel.has_method("handle_back_request"):
+			elif is_instance_valid(pause_panel) and pause_panel.has_method(&"handle_back_request"):
 				pause_panel.handle_back_request()
 
 
@@ -409,10 +436,12 @@ func _apply_audio_bus_states() -> void:
 		AudioServer.set_bus_mute(ui_bus, _sfx_muted)
 
 
+## Returns [code]true[/code] when the Music audio bus is muted.
 func is_music_muted() -> bool:
 	return _music_muted
 
 
+## Updates and persists music mute state, muting the [code]Music[/code] bus and starting/stopping playback cleanly.
 func set_music_muted(muted: bool) -> void:
 	_music_muted = muted
 	_save_audio_settings()
@@ -424,26 +453,31 @@ func set_music_muted(muted: bool) -> void:
 		music_player.play()
 
 
+## Toggles music mute state and returns the new muted boolean.
 func toggle_music_muted() -> bool:
 	set_music_muted(not _music_muted)
 	return _music_muted
 
 
+## Returns [code]true[/code] when the SFX and UI audio buses are muted.
 func is_sfx_muted() -> bool:
 	return _sfx_muted
 
 
+## Updates and persists SFX/UI mute state across both the [code]SFX[/code] and [code]UI[/code] audio buses.
 func set_sfx_muted(muted: bool) -> void:
 	_sfx_muted = muted
 	_save_audio_settings()
 	_apply_audio_bus_states()
 
 
+## Toggles SFX/UI mute state and returns the new muted boolean.
 func toggle_sfx_muted() -> bool:
 	set_sfx_muted(not _sfx_muted)
 	return _sfx_muted
 
 
+## Plays a centralized, 75 ms-throttled enemy shot sound with randomized pitch in [param pitch_min]..[param pitch_max].
 func play_enemy_shoot_sfx(pitch_min: float = 0.88, pitch_max: float = 1.12) -> void:
 	if not is_instance_valid(enemy_shoot_sfx) or game_over_panel.visible:
 		return
@@ -463,7 +497,7 @@ func _transition_space_sector(sector_idx: int) -> void:
 	if next_tex == null:
 		return
 	_current_bg_sector = target_sector
-	if _bg_fade_tween:
+	if is_instance_valid(_bg_fade_tween):
 		_bg_fade_tween.kill()
 	space_backdrop_fade.texture = next_tex
 	space_backdrop_fade.modulate = Color(1.0, 1.0, 1.0, 0.0)
@@ -480,11 +514,11 @@ func _transition_space_sector(sector_idx: int) -> void:
 func _on_spawn_timer_timeout() -> void:
 	if enemy_scene == null or game_over_panel.visible or not is_instance_valid(player):
 		return
-	if get_tree().get_nodes_in_group("enemies").size() >= MAX_SPACE_ENEMIES:
+	if get_tree().get_node_count_in_group(&"enemies") >= MAX_SPACE_ENEMIES:
 		return
 
 	var loop_count := next_boss_index / BOSS_SCORE_GAPS.size()
-	# Yalnızca yendiğimiz ilk 4 boss mini-düşman havuzuna girer; Boss 5 (Apex Overlord) asla girmez.
+	# Only the first 4 defeated bosses join the mini-boss wave pool; Boss 5 (Apex Overlord) never does.
 	var unlocked_minis := mini(next_boss_index, 4)
 	var mini_chance: float = MINI_BOSS_CHANCES[unlocked_minis]
 	var tank_chance: float = TANK_SPAWN_CHANCE if (score >= 10 or next_boss_index > 0) and tank_enemy_scene != null else 0.0
@@ -501,7 +535,7 @@ func _on_spawn_timer_timeout() -> void:
 		add_child(mini)
 		mini.reset_physics_interpolation()
 	elif roll < mini_chance + tank_chance:
-		var tank := tank_enemy_scene.instantiate()
+		var tank := tank_enemy_scene.instantiate() as Enemy
 		tank.global_position = _get_random_edge_position()
 		tank.target = player
 		tank.max_hp += loop_count
@@ -510,7 +544,7 @@ func _on_spawn_timer_timeout() -> void:
 		add_child(tank)
 		tank.reset_physics_interpolation()
 	else:
-		var drone := enemy_scene.instantiate()
+		var drone := enemy_scene.instantiate() as Enemy
 		drone.global_position = _get_random_edge_position()
 		drone.target = player
 		drone.speed += minf(next_boss_index * 14.0 + score * 0.08, 110.0)
@@ -546,10 +580,11 @@ func _on_enemy_defeated(death_position: Vector2, points: int) -> void:
 	explosion_sfx.pitch_scale = randf_range(0.85, 1.15)
 	explosion_sfx.play()
 	
-	if explosion_scene and get_tree().get_nodes_in_group("explosions").size() < MAX_ACTIVE_EXPLOSIONS:
-		var explosion := explosion_scene.instantiate()
-		explosion.global_position = death_position
-		add_child.call_deferred(explosion)
+	if explosion_scene != null and get_tree().get_node_count_in_group(&"explosions") < MAX_ACTIVE_EXPLOSIONS:
+		var explosion := explosion_scene.instantiate() as CPUParticles2D
+		if explosion != null:
+			explosion.global_position = death_position
+			add_child.call_deferred(explosion)
 
 	_check_boss_threshold()
 
@@ -578,6 +613,7 @@ func _flush_best_score(force: bool) -> void:
 	_save_best_score()
 
 
+## Checks whether [member score] reached [member next_boss_score] and starts the boss warning alarm sequence.
 func _check_boss_threshold() -> bool:
 	if _boss_incoming or _boss_defeat_pending or active_boss != null:
 		return false
@@ -592,7 +628,8 @@ func _check_boss_threshold() -> bool:
 	var is_final_boss := (next_boss_index % BOSS_SCORE_GAPS.size()) == (BOSS_SCORE_GAPS.size() - 1)
 	var alarm_player := final_boss_alarm if is_final_boss else boss_alarm
 	alarm_player.play()
-	get_tree().create_timer(alarm_player.stream.get_length(), false).timeout.connect(_spawn_boss)
+	var alarm_duration := alarm_player.stream.get_length() if alarm_player.stream != null else 2.5
+	get_tree().create_timer(alarm_duration, false).timeout.connect(_spawn_boss)
 	return true
 
 
@@ -621,11 +658,11 @@ func _on_boss_intro_finished() -> void:
 	await get_tree().process_frame
 	if not is_inside_tree():
 		return
-	if TouchControls.is_orientation_blocked():
+	while TouchControls.is_orientation_blocked():
 		await TouchControls.orientation_block_changed
 		if not is_inside_tree():
 			return
-	Input.action_release("dash")
+	Input.action_release(&"dash")
 	get_tree().paused = false
 	if not _music_muted:
 		music_player.stream_paused = false
@@ -673,11 +710,13 @@ func _on_boss_defeated(death_position: Vector2, points: int) -> void:
 	if not is_instance_valid(active_boss):
 		return
 	_boss_defeat_pending = true
-	var boss_visual: Node2D = active_boss.get_node_or_null("BossVisual")
+	var boss_visual := active_boss.get_active_visual()
 	var wreck: Node2D = null
-	if boss_visual:
+	if boss_visual != null:
 		wreck = boss_visual.duplicate(0) as Node2D
 		wreck.transform = boss_visual.global_transform
+	if is_instance_valid(_pending_wreck) and _pending_wreck != wreck:
+		_free_pending_wreck(_pending_wreck)
 	_pending_wreck = wreck
 	var defeated_boss_name := active_boss.get_boss_name()
 	var defeated_boss_index := active_boss.boss_index
@@ -737,11 +776,11 @@ func _spawn_docking_fx(target_pos: Vector2) -> Node2D:
 	return fx
 
 
+## Coroutine that docks the player ship alongside the disabled boss wreck and fades to black before boarding.
 func _play_boarding_approach(death_position: Vector2, wreck: Node2D) -> Vector2:
 	_boarding_transition_active = true
 	var final_pos := death_position
 
-	# Devre dışı kalan boss gövdesini uzayda görünür tut — boş ekran beklemesi yok!
 	var docking_fx: Node2D = null
 	if is_instance_valid(wreck):
 		var saved_xform := wreck.transform
@@ -760,13 +799,7 @@ func _play_boarding_approach(death_position: Vector2, wreck: Node2D) -> Vector2:
 	var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_STOP).set_parallel(true)
 
 	if is_instance_valid(player):
-		player.set_physics_process(false)
-		player.is_dashing = false
-		player.dash_timer.stop()
-		player.ship_visual.scale = Vector2.ONE
-		player.modulate = Color.WHITE
-		player.body_collision.set_deferred("disabled", true)
-		player.hitbox.set_deferred("monitoring", false)
+		player.prepare_for_docking()
 
 		var view_size := get_viewport_rect().size
 		var from_boss := player.global_position - death_position
@@ -777,9 +810,10 @@ func _play_boarding_approach(death_position: Vector2, wreck: Node2D) -> Vector2:
 
 		tw.tween_property(player, "rotation", smooth_rot, 0.48).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		tw.tween_property(player, "global_position", dock_pos, 1.18).set_delay(0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-		if is_instance_valid(player._drone_node) and player._drone_node.visible:
+		var drone := player.get_drone_node()
+		if is_instance_valid(drone) and drone.visible:
 			var drone_dock := dock_pos + approach_dir.orthogonal() * 34.0
-			tw.tween_property(player._drone_node, "global_position", drone_dock, 1.15).set_delay(0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+			tw.tween_property(drone, "global_position", drone_dock, 1.15).set_delay(0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 
 		if is_instance_valid(wreck):
 			var drift_pos := (death_position - approach_dir * 14.0).clamp(Vector2(56.0, 56.0), view_size - Vector2(56.0, 56.0))
@@ -789,13 +823,14 @@ func _play_boarding_approach(death_position: Vector2, wreck: Node2D) -> Vector2:
 			if is_instance_valid(docking_fx):
 				tw.tween_property(docking_fx, "global_position", drift_pos, 1.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
-	# Gemi boss gövdesine tamamen yanaşıp kenetlendikten sonra ekran yumuşakça kararır
 	if is_instance_valid(transition_fade):
 		tw.tween_property(transition_fade, "color:a", 1.0, 0.48).set_delay(1.42).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	else:
 		tw.tween_interval(1.9)
 
 	await tw.finished
+	if not is_inside_tree():
+		return final_pos
 
 	if is_instance_valid(docking_fx):
 		docking_fx.queue_free()
@@ -808,6 +843,7 @@ func _play_boarding_approach(death_position: Vector2, wreck: Node2D) -> Vector2:
 	return final_pos
 
 
+## End-to-end coroutine managing boss docking, boarding assault, wreck explosion, loop modal, and upgrade selection.
 func _finish_boss_defeat(death_position: Vector2, points: int, wreck: Node2D, defeated_boss_name: String, defeated_boss_index: int) -> void:
 	active_boss = null
 	if game_over_panel.visible:
@@ -815,7 +851,6 @@ func _finish_boss_defeat(death_position: Vector2, points: int, wreck: Node2D, de
 		_boss_defeat_pending = false
 		return
 
-	# 1. Devre dışı kalan boss'a doğru yumuşak sızma/kenetlenme yaklaşımı + kararma
 	_clear_space_hazards()
 	spawn_timer.stop()
 	pickup_spawn_timer.stop()
@@ -839,10 +874,8 @@ func _finish_boss_defeat(death_position: Vector2, points: int, wreck: Node2D, de
 		_boss_defeat_pending = false
 		return
 
-	# Yaklaşım süresince sahneye girmiş olabilecek artıkları tekrar temizle
 	_clear_space_hazards()
 
-	# 2. Gemi Baskını (Boarding) fazını başlat ve sonucunu bekle
 	var boarding_won := await _run_boarding_phase(defeated_boss_name, defeated_boss_index, true)
 	if not is_inside_tree():
 		_free_pending_wreck(wreck)
@@ -853,7 +886,6 @@ func _finish_boss_defeat(death_position: Vector2, points: int, wreck: Node2D, de
 		_on_player_died()
 		return
 
-	# 3. Mürettebat temizlendi! Uzaya dön, boss enkazını patlat ve ödül kartlarını aç
 	_award_defeat_points(points)
 	_flush_best_score(true)
 
@@ -864,7 +896,7 @@ func _finish_boss_defeat(death_position: Vector2, points: int, wreck: Node2D, de
 
 	if is_instance_valid(wreck):
 		_pending_wreck = null
-		var effects := BOSS_DEFEAT_EFFECTS.instantiate()
+		var effects := BOSS_DEFEAT_EFFECTS.instantiate() as BossDefeatEffects
 		add_child(effects)
 		effects.global_position = death_position
 		await effects.play(wreck, explosion_scene, explosion_sfx, camera.shake)
@@ -879,7 +911,6 @@ func _finish_boss_defeat(death_position: Vector2, points: int, wreck: Node2D, de
 	if game_over_panel.visible or not is_instance_valid(player):
 		return
 
-	# Son boss yenildiyse yeni Loop'a geçiş tebrik ve onay ekranını göster
 	var bosses_per_loop := BOSS_SCORE_GAPS.size()
 	if next_boss_index > 0 and next_boss_index % bosses_per_loop == 0:
 		var completed_loop := next_boss_index / bosses_per_loop
@@ -912,36 +943,48 @@ func _show_loop_complete_modal(final_boss_name: String, completed_loop: int) -> 
 	if not is_inside_tree():
 		return
 	loop_complete_panel.visible = false
+	while TouchControls.is_orientation_blocked():
+		await TouchControls.orientation_block_changed
+		if not is_inside_tree():
+			return
+	await get_tree().process_frame
+	if not is_inside_tree():
+		return
+	Input.action_release(&"dash")
 	get_tree().paused = false
 	TouchControls.set_mode(TouchControls.Mode.SPACE)
 
 
 func _clear_space_hazards() -> void:
-	for enemy in get_tree().get_nodes_in_group("enemies"):
+	for enemy: Node in get_tree().get_nodes_in_group(&"enemies"):
 		if is_instance_valid(enemy):
 			enemy.queue_free()
-	for fx in get_tree().get_nodes_in_group("explosions"):
+	for fx: Node in get_tree().get_nodes_in_group(&"explosions"):
 		if is_instance_valid(fx):
 			fx.queue_free()
-	for child in get_children():
-		if child is Area2D and child != player:
+	for child: Node in get_children():
+		if child is Area2D:
 			child.queue_free()
 
 
 func _fade_screen(target_alpha: float, duration: float) -> void:
 	if not is_instance_valid(transition_fade):
 		return
-	var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_STOP)
-	tw.tween_property(transition_fade, "color:a", target_alpha, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	await tw.finished
+	if is_instance_valid(_fade_tween):
+		_fade_tween.kill()
+	_fade_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_STOP)
+	_fade_tween.tween_property(transition_fade, "color:a", target_alpha, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	await _fade_tween.finished
 
 
+## Returns [code]true[/code] while a boarding fade transition or arena completion banner is blocking pause input.
 func is_boarding_transition_active() -> bool:
 	return _boarding_transition_active or (
 		is_instance_valid(active_boarding) and active_boarding.is_finishing()
 	)
 
 
+## Coroutine that swaps out space mode, runs the sector boarding arena, and restores space mode on completion.
 func _run_boarding_phase(defeated_boss_name: String, defeated_boss_index: int, already_faded_out: bool = false) -> bool:
 	_boarding_transition_active = true
 	if not already_faded_out:
@@ -992,6 +1035,8 @@ func _run_boarding_phase(defeated_boss_name: String, defeated_boss_index: int, a
 		camera.make_current()
 
 	await _fade_screen(0.0, 0.55)
+	if not is_inside_tree():
+		return false
 	_boarding_transition_active = false
 	return won
 
@@ -1004,8 +1049,6 @@ func _set_space_mode_active(active: bool) -> void:
 	boss_bar_container.visible = active and _boss_defeat_pending
 	if is_instance_valid(player):
 		player.set_space_active(active)
-	if active and not game_over_panel.visible:
-		pickup_spawn_timer.start()
 
 
 func _on_upgrade_chosen(upgrade_id: String) -> void:
@@ -1025,6 +1068,8 @@ func _on_upgrade_chosen(upgrade_id: String) -> void:
 		await get_tree().create_timer(0.25, false).timeout
 		if not is_inside_tree() or game_over_panel.visible:
 			return
+	if not game_over_panel.visible:
+		pickup_spawn_timer.start()
 	if not _check_boss_threshold():
 		spawn_timer.start()
 
@@ -1110,8 +1155,11 @@ func _load_best_score() -> void:
 
 func _save_best_score() -> void:
 	var cfg := ConfigFile.new()
+	cfg.load(SAVE_PATH)
 	cfg.set_value("progress", "best_score", best_score)
-	cfg.save(SAVE_PATH)
+	var err := cfg.save(SAVE_PATH)
+	if err != OK:
+		push_warning("Failed to save best score to %s (error %d)." % [SAVE_PATH, err])
 
 
 func _load_audio_settings() -> void:
@@ -1126,13 +1174,16 @@ func _save_audio_settings() -> void:
 	cfg.load(SETTINGS_PATH)
 	cfg.set_value("audio", "music_muted", _music_muted)
 	cfg.set_value("audio", "sfx_muted", _sfx_muted)
-	cfg.save(SETTINGS_PATH)
+	var err := cfg.save(SETTINGS_PATH)
+	if err != OK:
+		push_warning("Failed to save audio settings to %s (error %d)." % [SETTINGS_PATH, err])
 
 
 func _on_player_damaged() -> void:
 	camera.shake(12.0)
 	hit_sfx.play()
 	trigger_rumble(0.35, 0.65, 0.16, 35)
+
 
 func _on_restart_pressed() -> void:
 	if _restarting:
@@ -1142,8 +1193,8 @@ func _on_restart_pressed() -> void:
 	var tree := get_tree()
 	if tree.reload_current_scene() == OK:
 		tree.scene_changed.connect(
-			func():
-				if is_instance_valid(tree.current_scene) and tree.current_scene.has_method("_on_start_pressed"):
+			func() -> void:
+				if is_instance_valid(tree.current_scene) and tree.current_scene.has_method(&"_on_start_pressed"):
 					tree.current_scene._on_start_pressed(),
 			CONNECT_ONE_SHOT
 		)

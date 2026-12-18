@@ -6,6 +6,9 @@
 size = Vector2(12, 4)
 
 [node name="Bullet" type="Area2D"]
+collision_layer = 0
+collision_mask = 64
+monitorable = false
 script = ExtResource("1_bullet")
 
 [node name="Polygon2D" type="Polygon2D" parent="."]

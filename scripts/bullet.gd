@@ -1,26 +1,30 @@
+class_name Bullet
 extends Area2D
-## Oyuncunun ateşlediği mermi.
-## Piercing (delme) ve Ricochet (sekme) ödüllerini destekler.
+## Player-fired laser or overcharged plasma projectile.
+## Supports Piercing and Ricochet upgrades using prebuilt visual nodes with zero runtime allocation.
 
+## Forward travel speed in pixels per second.
 @export var speed: float = 750.0
 
+## Normalized travel direction assigned at spawn time.
 var direction: Vector2 = Vector2.RIGHT
+## Damage dealt per enemy impact.
 var damage: int = 1
+## Remaining enemies this projectile can pass through without despawning.
 var pierce_left: int = 0
+## Remaining automatic ricochet bounces toward the nearest unhit enemy.
 var ricochet_left: int = 0
 var _hit_ids: Array[int] = []
 var _lifetime: float = 5.0
 
 
+## Switches from base cyan laser to prebuilt plasma layers and applies [param tint] and [param scale_mult].
+## Safe to call before adding the projectile to the scene tree.
 func configure_visual(tint: Color, scale_mult: float = 1.0) -> void:
 	if tint != Color.WHITE:
-		# Cyan tabanlı mermi gövdesini gizleyip önceden hazırlanmış altın/magenta plazma katmanlarını açıyoruz (sıfır dinamik düğüm tahsisi).
 		var poly := get_node_or_null("Polygon2D") as CanvasItem
-		if poly:
+		if poly != null:
 			poly.visible = false
-		var spr := get_node_or_null("Sprite2D") as CanvasItem
-		if spr:
-			spr.visible = false
 		var outer := get_node_or_null("PlasmaOuter") as Polygon2D
 		var core := get_node_or_null("PlasmaCore") as Polygon2D
 		if outer != null and core != null:
@@ -50,7 +54,8 @@ func _on_body_entered(body: Node2D) -> void:
 		return
 
 	_hit_ids.append(id)
-	body.take_damage(damage)
+	if body.has_method(&"take_damage"):
+		body.take_damage(damage)
 
 	if ricochet_left > 0:
 		var next_target := _find_nearest_enemy()
@@ -72,15 +77,16 @@ func _on_body_entered(body: Node2D) -> void:
 func _find_nearest_enemy() -> Node2D:
 	var best: Node2D = null
 	var best_dist_sq := INF
-	for e in get_tree().get_nodes_in_group(&"enemies"):
-		if not is_instance_valid(e) or e.is_queued_for_deletion():
+	for node: Node in get_tree().get_nodes_in_group(&"enemies"):
+		if not is_instance_valid(node) or node.is_queued_for_deletion() or not (node is Node2D):
 			continue
-		if e.get_instance_id() in _hit_ids:
+		if node.get_instance_id() in _hit_ids:
 			continue
-		var d2 := global_position.distance_squared_to(e.global_position)
+		var enemy := node as Node2D
+		var d2 := global_position.distance_squared_to(enemy.global_position)
 		if d2 < best_dist_sq:
 			best_dist_sq = d2
-			best = e
+			best = enemy
 	return best
 
 

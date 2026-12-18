@@ -10,6 +10,9 @@ size = Vector2(30, 12)
 radius = 95.0
 
 [node name="Rocket" type="Area2D"]
+collision_layer = 0
+collision_mask = 64
+monitorable = false
 script = ExtResource("1_rocket")
 explosion_scene = ExtResource("2_explosion")
 
@@ -43,6 +46,9 @@ polygon = PackedVector2Array(20, 0, 8, -6, 8, 6)
 shape = SubResource("RectangleShape2D_rocket")
 
 [node name="BlastArea" type="Area2D" parent="."]
+collision_layer = 0
+collision_mask = 64
+monitorable = false
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="BlastArea"]
 shape = SubResource("CircleShape2D_blast")

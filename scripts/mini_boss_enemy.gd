@@ -1,20 +1,27 @@
 class_name MiniBossEnemy
 extends CharacterBody2D
-## Yendiğimiz ilk 4 boss'un (Sentinel, Charger, Carrier, Prism) küçük düşman versiyonları.
-## Apex Overlord (Boss 5) asla bu havuza girmez.
-## Her tür kendi boss'unun hafifletilmiş imza yeteneğini kullanır ve Loop başına +2 HP kazanır.
+## Miniature wave variants of the first four bosses (Sentinel, Charger, Carrier, Prism).
+## Unlocked progressively after each boss defeat, scaling +2 HP per completed loop; Apex Overlord never joins this pool.
 
+## Emitted immediately after queueing deletion when HP drops to zero or below.
 signal defeated(death_position: Vector2, score_value: int)
+## Emitted when a Mini-Carrier releases death drones so the main controller can wire their [signal Enemy.defeated] signal.
 signal minion_spawned(minion: Node2D)
 
+## Boss archetype emulated by this mini-boss instance.
 enum Kind { SENTINEL, CHARGER, CARRIER, PRISM }
+## State machine phases for the Mini-Charger dash attack.
 enum ChargeState { CHASE, AIM, DASH, STUN }
 
-const TEX_SENTINEL := preload("res://assets/sprites/space/boss1_sentinel.png")
-const TEX_CHARGER := preload("res://assets/sprites/space/boss2_crimson_charger.png")
-const TEX_CARRIER := preload("res://assets/sprites/space/boss3_hive_carrier.png")
-const TEX_PRISM := preload("res://assets/sprites/space/boss4_prism_core.png")
+## Lazy-loaded diffuse sprite paths indexed by [enum Kind] to avoid pinning boss textures at boot.
+const TEX_PATHS: Array[String] = [
+	"res://assets/sprites/space/boss1_sentinel.png",
+	"res://assets/sprites/space/boss2_crimson_charger.png",
+	"res://assets/sprites/space/boss3_hive_carrier.png",
+	"res://assets/sprites/space/boss4_prism_core.png",
+]
 
+## Per-archetype baseline HP, score reward, move speed, sprite scale, and thruster tint.
 const BASE_STATS: Array[Dictionary] = [
 	{
 		"hp": 3,
@@ -46,7 +53,11 @@ const BASE_STATS: Array[Dictionary] = [
 	},
 ]
 
+const CHARGER_DASH_RANGE_SQ: float = 440.0 * 440.0
+
+## Projectile scene fired by Mini-Sentinel and Mini-Prism variants.
 @export var enemy_bullet_scene: PackedScene
+## Drone enemy scene released on death by the Mini-Carrier variant.
 @export var drone_scene: PackedScene
 
 var kind: Kind = Kind.SENTINEL
@@ -68,6 +79,7 @@ var _flash_tween: Tween = null
 @onready var aim_line: Line2D = $AimLine
 
 
+## Configures archetype [param mini_kind], pursuit [param player_target], and loop HP scaling before adding to the tree.
 func setup(mini_kind: int, player_target: Node2D, loop_count: int = 0) -> void:
 	var safe_kind := clampi(mini_kind, 0, BASE_STATS.size() - 1)
 	kind = safe_kind as Kind
@@ -87,20 +99,14 @@ func _ready() -> void:
 
 
 func _apply_kind_visuals() -> void:
-	var stats: Dictionary = BASE_STATS[int(kind)]
+	var kind_idx := int(kind)
+	var stats: Dictionary = BASE_STATS[kind_idx]
 	var s := float(stats["scale"])
 	sprite.scale = Vector2(s, s)
 	thruster.color = stats["thruster"]
-	match kind:
-		Kind.SENTINEL:
-			sprite.texture = TEX_SENTINEL
-		Kind.CHARGER:
-			sprite.texture = TEX_CHARGER
-		Kind.CARRIER:
-			sprite.texture = TEX_CARRIER
-		Kind.PRISM:
-			sprite.texture = TEX_PRISM
-			thruster.emitting = false
+	sprite.texture = load(TEX_PATHS[kind_idx]) as Texture2D
+	if kind == Kind.PRISM:
+		thruster.emitting = false
 
 
 func _physics_process(delta: float) -> void:
@@ -123,6 +129,7 @@ func _is_on_screen() -> bool:
 	return rect.has_point(global_position)
 
 
+## Chases the player and fires single aimed bolts while inside the viewport.
 func _ai_mini_sentinel(delta: float) -> void:
 	var dir := (target.global_position - global_position).normalized()
 	velocity = dir * speed
@@ -137,17 +144,19 @@ func _ai_mini_sentinel(delta: float) -> void:
 		_spawn_enemy_bullet(dir, 260.0)
 
 
+## Executes the Chase -> Aim telegraph -> Dash -> Stun loop within range of the player.
 func _ai_mini_charger(delta: float) -> void:
 	_charge_timer -= delta
 	var to_target := target.global_position - global_position
-	var dir := to_target.normalized() if to_target.length_squared() > 0.001 else Vector2.RIGHT
+	var dist_sq := to_target.length_squared()
+	var dir := to_target.normalized() if dist_sq > 0.001 else Vector2.RIGHT
 
 	match _charge_state:
 		ChargeState.CHASE:
 			velocity = dir * speed
 			move_and_slide()
 			look_at(target.global_position)
-			if _charge_timer <= 0.0 and _is_on_screen() and to_target.length() <= 440.0:
+			if _charge_timer <= 0.0 and _is_on_screen() and dist_sq <= CHARGER_DASH_RANGE_SQ:
 				_charge_state = ChargeState.AIM
 				_charge_timer = 0.48
 				_charge_dir = dir
@@ -173,6 +182,7 @@ func _ai_mini_charger(delta: float) -> void:
 				_charge_timer = 1.8
 
 
+## Pursues the player steadily until destroyed, at which point it splits into two fast drones.
 func _ai_mini_carrier() -> void:
 	var dir := (target.global_position - global_position).normalized()
 	velocity = dir * speed
@@ -180,6 +190,7 @@ func _ai_mini_carrier() -> void:
 	look_at(target.global_position)
 
 
+## Rotates while chasing and emits alternating 4-way cross volleys once on screen.
 func _ai_mini_prism(delta: float) -> void:
 	var dir := (target.global_position - global_position).normalized()
 	velocity = dir * speed
@@ -200,14 +211,19 @@ func _ai_mini_prism(delta: float) -> void:
 func _spawn_enemy_bullet(dir: Vector2, spd: float) -> void:
 	if enemy_bullet_scene == null:
 		return
-	var b := enemy_bullet_scene.instantiate()
+	var root := get_tree().current_scene
+	if root == null:
+		return
+	var b := enemy_bullet_scene.instantiate() as EnemyBullet
+	if b == null:
+		return
 	b.global_position = global_position + dir * 20.0
 	b.direction = dir
 	b.speed = spd
 	b.rotation = dir.angle()
-	var root := get_tree().current_scene
 	root.add_child(b)
-	if root.has_method("play_enemy_shoot_sfx"):
+	b.reset_physics_interpolation()
+	if root.has_method(&"play_enemy_shoot_sfx"):
 		root.play_enemy_shoot_sfx(0.96, 1.14)
 
 
@@ -217,17 +233,34 @@ func _spawn_death_drones() -> void:
 	var parent := get_tree().current_scene
 	if parent == null:
 		return
+	var active_count := get_tree().get_node_count_in_group(&"enemies")
 	for i in range(2):
+		if active_count >= Enemy.MAX_ACTIVE_ENEMIES:
+			break
 		var offset := Vector2(-22.0 if i == 0 else 22.0, randf_range(-16.0, 16.0))
-		var m := drone_scene.instantiate()
+		var m := drone_scene.instantiate() as Enemy
+		if m == null:
+			continue
 		m.global_position = global_position + offset
 		m.target = target
 		m.scale = Vector2(0.72, 0.72)
 		m.speed = 205.0
-		parent.add_child.call_deferred(m)
+		active_count += 1
+		MiniBossEnemy._add_minion_deferred.call_deferred(parent, m)
 		minion_spawned.emit(m)
 
 
+static func _add_minion_deferred(parent: Node, minion: Enemy) -> void:
+	if not is_instance_valid(minion):
+		return
+	if not is_instance_valid(parent) or not parent.is_inside_tree():
+		minion.free()
+		return
+	parent.add_child(minion)
+	minion.reset_physics_interpolation()
+
+
+## Applies [param amount] damage, spawning death drones for Mini-Carriers on defeat and emitting [signal defeated].
 func take_damage(amount: int = 1) -> void:
 	if is_queued_for_deletion():
 		return
@@ -239,7 +272,7 @@ func take_damage(amount: int = 1) -> void:
 		queue_free()
 		defeated.emit(global_position, score_value)
 	else:
-		if _flash_tween:
+		if is_instance_valid(_flash_tween):
 			_flash_tween.kill()
 		modulate = Color(2.3, 2.3, 2.3, 1.0)
 		_flash_tween = create_tween()

@@ -1,25 +1,31 @@
+class_name Player
 extends CharacterBody2D
-## The player-controlled ship.
-## Moves with WASD/Arrows, aims toward the mouse cursor, and shoots bullets.
+## Player-controlled starfighter for space combat phases.
+## Handles 2D movement, invincible dash, twin-stick/mouse/touch aiming, 6 ship evolution tiers,
+## autonomous Wingman Drone, periodic EMP pulses, pickups, and permanent boss upgrades.
 
+## Emitted immediately after queueing deletion when HP reaches zero.
 signal died
+## Emitted whenever the ship takes a valid hit (used for camera shake, hit SFX, and rumble).
 signal damaged
+## Emitted whenever [member hp] changes from damage, pickups, or upgrades.
 signal health_changed(new_hp: int)
 
+## Base movement speed in pixels per second before ship-tier speed bonuses.
 @export var speed: float = 320.0
+## Starting hit points initialized in [method _ready].
 @export var max_hp: int = 3
+## Standard laser/plasma projectile scene spawned on primary fire and by the Wingman Drone.
 @export var bullet_scene: PackedScene
+## Explosive rocket scene fired while Rocket Volley is active or triggered by Rocket Core.
 @export var rocket_scene: PackedScene
+## Particle burst scene spawned by Dash Nova on dash start.
 @export var explosion_scene: PackedScene
+## Movement speed during an active invulnerable dash in pixels per second.
 @export var dash_speed: float = 1000.0
 
-# Each row pairs a distinct weapon evolution with stats for the ship tier:
-# Tier 0: Single cyan laser (1 dmg)
-# Tier 1: Twin parallel lasers (2 x 1 dmg)
-# Tier 2: Overcharged Plasma — golden-amber high-energy bolts (2 x 2 dmg)
-# Tier 3: + Autonomous Wingman Drone (fires aimed bolts every 0.90s)
-# Tier 4: + Periodic EMP Pulse Wave (expanding ring dealing 1 AoE dmg every 3.2s)
-# Tier 5: Apex Overdrive — Triple magenta-gold plasma + faster Drone + stronger EMP (2 dmg)
+## Weapon, mobility, drone, and EMP tuning table indexed by [member current_tier] (0..5).
+## Tiers unlock twin fire (1), 2-dmg plasma (2), Wingman Drone (3), EMP Pulse (4), and triple Apex spread (5).
 const SHIP_TIERS: Array[Dictionary] = [
 	{
 		"angles": [0.0], "barrel_offset": 0.0, "damage": 1,
@@ -59,21 +65,26 @@ const SHIP_TIERS: Array[Dictionary] = [
 	},
 ]
 
+## Maximum stacks allowed for the Overclock permanent upgrade card.
 const MAX_OVERCLOCK_STACKS: int = 3
+## Minimum base primary fire interval in seconds after tier and Overclock scaling.
 const MIN_SHOOT_COOLDOWN: float = 0.085
+## Minimum primary fire interval in seconds while Rapid Fire pickup is active.
 const MIN_RAPID_FIRE_COOLDOWN: float = 0.055
+
+const DASH_NOVA_RADIUS: float = 125.0
+const DASH_NOVA_RADIUS_SQ: float = DASH_NOVA_RADIUS * DASH_NOVA_RADIUS
+const DRONE_RETARGET_INTERVAL: float = 0.10
 
 var is_dashing: bool = false
 var dash_direction: Vector2 = Vector2.ZERO
 
-
-var hp: int
-var _initial_speed: float
-var _initial_shoot_wait_time: float
-var _initial_dash_cooldown: float
+var hp: int = 3
+var _initial_speed: float = 320.0
+var _initial_shoot_wait_time: float = 0.15
+var _initial_dash_cooldown: float = 1.0
 var current_tier: int = 0
 
-# Boss ödülü (Upgrade) değişkenleri
 var bonus_pierce: int = 0
 var bonus_ricochet: int = 0
 var has_dash_nova: bool = false
@@ -86,6 +97,8 @@ var _nano_kill_counter: int = 0
 var _drone_node: Node2D = null
 var _drone_angle: float = 0.0
 var _drone_fire_timer: float = 0.0
+var _drone_target: Node2D = null
+var _drone_retarget_timer: float = 0.0
 var _emp_pulse_timer: float = 0.0
 var _using_gamepad_aim: bool = false
 
@@ -113,6 +126,7 @@ var _using_gamepad_aim: bool = false
 @onready var pickup_sfx: AudioStreamPlayer = $PickupSFX
 @onready var ship_upgrade_sfx: AudioStreamPlayer = $ShipUpgradeSFX
 
+
 func _ready() -> void:
 	hp = max_hp
 	_initial_speed = speed
@@ -124,10 +138,10 @@ func _ready() -> void:
 	rapid_fire_timer.timeout.connect(_update_shoot_cooldown)
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	# 1. Read 2D movement input (keyboard/gamepad + mobile virtual joystick).
 	var input_dir := Input.get_vector(&"move_left", &"move_right", &"move_up", &"move_down")
-	if TouchControls.move_vector.length() > 0.08:
+	if TouchControls.move_vector.length_squared() > 0.0064:
 		input_dir = TouchControls.move_vector
 	var wants_dash := Input.is_action_just_pressed(&"dash") or TouchControls.consume_space_dash()
 	if wants_dash and not is_dashing and dash_cooldown_timer.is_stopped():
@@ -146,22 +160,23 @@ func _physics_process(_delta: float) -> void:
 
 	# 2. Aim & Shoot: mobile touch auto-aim/stick, gamepad twin-stick, or PC mouse cursor.
 	var wants_shoot := false
+	var shared_nearest: Node2D = null
+	var has_shared_nearest := false
 	if TouchControls.is_touch_active():
-		if TouchControls.aim_vector.length() > 0.14:
-			# Sağ joystick çekilirse manuel nişan + ateş
+		if TouchControls.aim_vector.length_squared() > 0.0196:
 			rotation = TouchControls.aim_vector.angle()
 			wants_shoot = true
 		else:
-			# Aksi halde en yakın düşmana otomatik kilitlen ve ateş et!
-			var nearest := _find_nearest_enemy()
-			if nearest != null:
-				look_at(nearest.global_position)
+			shared_nearest = _find_nearest_enemy()
+			has_shared_nearest = true
+			if shared_nearest != null:
+				look_at(shared_nearest.global_position)
 				wants_shoot = true
-			elif TouchControls.move_vector.length() > 0.15:
+			elif TouchControls.move_vector.length_squared() > 0.0225:
 				rotation = TouchControls.move_vector.angle()
 	else:
 		var joy_aim := _get_gamepad_aim_vector()
-		if joy_aim.length() > 0.25:
+		if joy_aim.length_squared() > 0.0625:
 			rotation = joy_aim.angle()
 			wants_shoot = true
 		else:
@@ -169,13 +184,13 @@ func _physics_process(_delta: float) -> void:
 				look_at(get_global_mouse_position())
 			wants_shoot = Input.is_action_pressed(&"shoot")
 
-	# 3. Fire a bullet if firing and cooldown finished.
+	# 3. Fire a projectile if firing and cooldown finished.
 	if wants_shoot and shoot_timer.is_stopped():
 		_shoot()
 
-	# 4. Update autonomous Wingman Drone & periodic EMP Pulse Wave (Tier 3+)
-	_update_wingman_drone(_delta)
-	_update_emp_pulse(_delta)
+	# 4. Update autonomous Wingman Drone & periodic EMP Pulse Wave (Tier 3+).
+	_update_wingman_drone(delta, shared_nearest, has_shared_nearest)
+	_update_emp_pulse(delta)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -187,7 +202,7 @@ func _get_gamepad_aim_vector() -> Vector2:
 	var rx := Input.get_joy_axis(0, JOY_AXIS_RIGHT_X)
 	var ry := Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y)
 	var v := Vector2(rx, ry)
-	if v.length() > 0.25:
+	if v.length_squared() > 0.0625:
 		_using_gamepad_aim = true
 		return v.normalized()
 	return Vector2.ZERO
@@ -196,7 +211,7 @@ func _get_gamepad_aim_vector() -> Vector2:
 func _find_nearest_enemy() -> Node2D:
 	var best: Node2D = null
 	var best_dist_sq := INF
-	for node in get_tree().get_nodes_in_group(&"enemies"):
+	for node: Node in get_tree().get_nodes_in_group(&"enemies"):
 		if not is_instance_valid(node) or node.is_queued_for_deletion() or not (node is Node2D):
 			continue
 		var enemy := node as Node2D
@@ -206,10 +221,10 @@ func _find_nearest_enemy() -> Node2D:
 			best = enemy
 	return best
 
+
 func _start_dash(input_dir: Vector2) -> void:
 	is_dashing = true
 	body_collision.disabled = true
-	# If standing still, dash in the direction the ship is aiming!
 	dash_direction = input_dir.normalized() if input_dir != Vector2.ZERO else Vector2.RIGHT.rotated(rotation)
 	ship_visual.scale = Vector2(1.4, 0.7)
 	_refresh_modulate()
@@ -229,6 +244,28 @@ func _on_dash_ended() -> void:
 	_check_overlapping_hazards()
 
 
+## Suspends combat control, pauses child timers, and disables collisions while keeping the ship visible for docking tweens.
+func prepare_for_docking() -> void:
+	set_physics_process(false)
+	set_process(false)
+	is_dashing = false
+	dash_timer.stop()
+	velocity = Vector2.ZERO
+	ship_visual.scale = Vector2.ONE
+	modulate = Color.WHITE
+	body_collision.set_deferred("disabled", true)
+	hitbox.set_deferred("monitoring", false)
+	hitbox.set_deferred("monitorable", false)
+	for timer: Timer in [invincibility_timer, rapid_fire_timer, wide_bullet_timer, dash_cooldown_timer, shoot_timer]:
+		timer.paused = true
+
+
+## Returns the autonomous Wingman Drone visual node when deployed (Tier 3+), or [code]null[/code].
+func get_drone_node() -> Node2D:
+	return _drone_node
+
+
+## Activates or cleanly freezes the space ship (visibility, processing, collisions, and child timers) across boarding transitions.
 func set_space_active(active: bool) -> void:
 	visible = active
 	set_physics_process(active)
@@ -238,11 +275,12 @@ func set_space_active(active: bool) -> void:
 		dash_timer.stop()
 		ship_visual.scale = Vector2.ONE
 		velocity = Vector2.ZERO
+		_drone_target = null
 	if is_instance_valid(_drone_node):
 		_drone_node.visible = active and float(SHIP_TIERS[current_tier]["drone_interval"]) > 0.0
 	body_collision.set_deferred("disabled", not active)
 	hitbox.set_deferred("monitoring", active)
-	hitbox.set_deferred("monitorable", active)
+	hitbox.set_deferred("monitorable", false)
 	for timer: Timer in [invincibility_timer, rapid_fire_timer, wide_bullet_timer, dash_cooldown_timer, shoot_timer]:
 		timer.paused = not active
 	_refresh_modulate()
@@ -255,6 +293,7 @@ func _refresh_modulate() -> void:
 		modulate = Color(1.0, 1.0, 1.0, 0.45)
 	else:
 		modulate = Color.WHITE
+
 
 func _shoot() -> void:
 	var use_rocket := (not wide_bullet_timer.is_stopped() or randf() < rocket_chance) and rocket_scene != null
@@ -298,29 +337,43 @@ func _spawn_projectile(
 	tint: Color = Color.WHITE,
 	b_scale: float = 1.0
 ) -> void:
-	var projectile := projectile_scene.instantiate()
-	projectile.global_position = spawn_pos
-	projectile.direction = dir
-	projectile.rotation = dir.angle()
-	projectile.speed *= overclock_speed_mult
-
-	if not rapid_fire_timer.is_stopped():
-		projectile.speed *= 1.35
-	if "damage" in projectile:
-		projectile.damage = dmg
-	if projectile.has_method("configure_visual"):
-		projectile.configure_visual(tint, b_scale)
-	if "pierce_left" in projectile:
-		projectile.pierce_left = bonus_pierce
-	if "ricochet_left" in projectile:
-		projectile.ricochet_left = bonus_ricochet
-
-	get_tree().current_scene.add_child(projectile)
-	projectile.reset_physics_interpolation()
+	var root := get_tree().current_scene
+	if root == null:
+		return
+	var speed_mult := overclock_speed_mult * (1.35 if not rapid_fire_timer.is_stopped() else 1.0)
+	var instance := projectile_scene.instantiate()
+	if instance is Bullet:
+		var bullet := instance as Bullet
+		bullet.global_position = spawn_pos
+		bullet.direction = dir
+		bullet.rotation = dir.angle()
+		bullet.speed *= speed_mult
+		bullet.damage = dmg
+		bullet.configure_visual(tint, b_scale)
+		bullet.pierce_left = bonus_pierce
+		bullet.ricochet_left = bonus_ricochet
+		root.add_child(bullet)
+		bullet.reset_physics_interpolation()
+	elif instance is Rocket:
+		var rocket := instance as Rocket
+		rocket.global_position = spawn_pos
+		rocket.direction = dir
+		rocket.rotation = dir.angle()
+		rocket.speed *= speed_mult
+		root.add_child(rocket)
+		rocket.reset_physics_interpolation()
+	elif instance is Node2D:
+		var node := instance as Node2D
+		node.global_position = spawn_pos
+		node.rotation = dir.angle()
+		root.add_child(node)
+		node.reset_physics_interpolation()
+	else:
+		instance.free()
 
 
 func _on_hitbox_body_entered(body: Node2D) -> void:
-	if is_queued_for_deletion() or body.is_queued_for_deletion() or not body.is_in_group("enemies"):
+	if is_queued_for_deletion() or body.is_queued_for_deletion() or not body.is_in_group(&"enemies"):
 		return
 	take_hit()
 
@@ -328,14 +381,15 @@ func _on_hitbox_body_entered(body: Node2D) -> void:
 func _check_overlapping_hazards() -> void:
 	if not visible or hp <= 0 or is_dashing or not invincibility_timer.is_stopped() or not hitbox.monitoring:
 		return
-	for body in hitbox.get_overlapping_bodies():
-		if is_instance_valid(body) and not body.is_queued_for_deletion() and body.is_in_group("enemies"):
+	for body: Node2D in hitbox.get_overlapping_bodies():
+		if is_instance_valid(body) and not body.is_queued_for_deletion() and body.is_in_group(&"enemies"):
 			take_hit()
 			return
 
 
+## Inflicts 1 damage unless hidden, dead, queued for deletion, dashing, or invincible; returns [code]true[/code] if applied.
 func take_hit() -> bool:
-	if not visible or hp <= 0 or is_dashing or not invincibility_timer.is_stopped():
+	if not visible or is_queued_for_deletion() or hp <= 0 or is_dashing or not invincibility_timer.is_stopped():
 		return false
 
 	hp -= 1
@@ -343,8 +397,8 @@ func take_hit() -> bool:
 	health_changed.emit(hp)
 
 	if hp <= 0:
-		died.emit()
 		queue_free()
+		died.emit()
 	else:
 		invincibility_timer.start()
 		_refresh_modulate()
@@ -356,6 +410,7 @@ func _on_invincibility_ended() -> void:
 	_check_overlapping_hazards()
 
 
+## Applies a collected space [enum Pickup.Type] effect (heal, Rapid Fire, or Rocket Volley) and plays pickup SFX.
 func apply_pickup(pickup_type: Pickup.Type) -> void:
 	pickup_sfx.play()
 	match pickup_type:
@@ -369,6 +424,7 @@ func apply_pickup(pickup_type: Pickup.Type) -> void:
 			wide_bullet_timer.start()
 
 
+## Immediately switches the ship visual and stats to [param new_tier] (clamped to valid tier bounds) without cutscene animation.
 func set_ship_tier(new_tier: int) -> void:
 	new_tier = clampi(new_tier, 0, ship_tiers.size() - 1)
 	if new_tier == current_tier:
@@ -377,6 +433,7 @@ func set_ship_tier(new_tier: int) -> void:
 	pickup_sfx.play()
 
 
+## Coroutine that plays the charge-up, shockwave ring burst, and elastic settle animation while evolving to [param new_tier].
 func evolve_to_tier(new_tier: int) -> void:
 	new_tier = clampi(new_tier, 0, ship_tiers.size() - 1)
 	if new_tier == current_tier:
@@ -385,7 +442,6 @@ func evolve_to_tier(new_tier: int) -> void:
 	if is_instance_valid(ship_upgrade_sfx):
 		ship_upgrade_sfx.play()
 
-	# 1. Enerji toplama (charge-up) ve parlama (sadece görsel alt düğümü ölçekle, çarpışma şeklini değil)
 	_spawn_evolution_ring(Color(0.32, 0.95, 1.0, 0.95), 54.0, 12.0, 0.24)
 	var charge_tw := create_tween().set_parallel(true)
 	charge_tw.tween_property(ship_visual, "scale", Vector2(0.80, 0.80), 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
@@ -394,7 +450,6 @@ func evolve_to_tier(new_tier: int) -> void:
 	if not is_inside_tree():
 		return
 
-	# 2. Yeni gemi görünümüne ve statlarına geçiş + şok dalgası + kıvılcım patlaması
 	_apply_ship_tier_stats(new_tier)
 	ship_visual.scale = Vector2(1.42, 1.42)
 	modulate = Color(3.2, 3.0, 2.3, 1.0)
@@ -402,7 +457,6 @@ func evolve_to_tier(new_tier: int) -> void:
 	_spawn_evolution_ring(Color(0.35, 0.96, 1.0, 0.9), 12.0, 68.0, 0.34)
 	_spawn_evolution_burst()
 
-	# 3. Elastik geri oturma
 	var settle_tw := create_tween().set_parallel(true)
 	settle_tw.tween_property(ship_visual, "scale", Vector2.ONE, 0.44).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	settle_tw.tween_property(self, "modulate", Color.WHITE, 0.36).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
@@ -419,8 +473,8 @@ func _apply_ship_tier_stats(new_tier: int) -> void:
 
 	var tier := SHIP_TIERS[current_tier]
 	_update_shoot_cooldown()
-	dash_cooldown_timer.wait_time = _initial_dash_cooldown * tier["dash_cooldown"]
-	speed = _initial_speed + tier["speed_bonus"]
+	dash_cooldown_timer.wait_time = _initial_dash_cooldown * float(tier["dash_cooldown"])
+	speed = _initial_speed + float(tier["speed_bonus"])
 	_sync_tier_systems()
 
 
@@ -471,7 +525,7 @@ func _create_wingman_drone_visual() -> Node2D:
 	return drone
 
 
-func _update_wingman_drone(delta: float) -> void:
+func _update_wingman_drone(delta: float, shared_nearest: Node2D = null, has_shared_nearest: bool = false) -> void:
 	var interval := float(SHIP_TIERS[current_tier]["drone_interval"])
 	if interval <= 0.0 or not is_instance_valid(_drone_node):
 		return
@@ -479,13 +533,25 @@ func _update_wingman_drone(delta: float) -> void:
 	var orbit_world := global_position + Vector2(cos(_drone_angle), sin(_drone_angle)) * 46.0
 	_drone_node.global_position = orbit_world
 
-	var nearest := _find_nearest_enemy()
-	if nearest != null:
+	var nearest: Node2D = null
+	if has_shared_nearest:
+		nearest = shared_nearest
+		_drone_target = nearest
+		_drone_retarget_timer = DRONE_RETARGET_INTERVAL
+	else:
+		_drone_retarget_timer -= delta
+		if _drone_retarget_timer <= 0.0 or not is_instance_valid(_drone_target) or _drone_target.is_queued_for_deletion():
+			_drone_target = _find_nearest_enemy()
+			_drone_retarget_timer = DRONE_RETARGET_INTERVAL
+		nearest = _drone_target
+
+	if is_instance_valid(nearest) and not nearest.is_queued_for_deletion():
 		_drone_node.look_at(nearest.global_position)
 		_drone_fire_timer -= delta
 		if _drone_fire_timer <= 0.0 and bullet_scene != null:
 			_drone_fire_timer = interval
-			var aim := (nearest.global_position - _drone_node.global_position).normalized()
+			var to_enemy := nearest.global_position - _drone_node.global_position
+			var aim := to_enemy.normalized() if to_enemy.length_squared() > 0.001 else Vector2.RIGHT.rotated(_drone_node.global_rotation)
 			_spawn_projectile(
 				bullet_scene,
 				_drone_node.global_position + aim * 12.0,
@@ -508,22 +574,24 @@ func _update_emp_pulse(delta: float) -> void:
 		return
 	_emp_pulse_timer = interval
 	var radius := float(tier["emp_radius"])
+	var radius_sq := radius * radius
 	var dmg := int(tier["emp_damage"])
 	_spawn_evolution_ring(Color(0.35, 0.95, 1.0, 0.85), 14.0, radius, 0.42)
 	_spawn_evolution_ring(Color(0.72, 0.55, 1.0, 0.55), 8.0, radius * 0.85, 0.36)
 
 	var targets: Array[Node2D] = []
-	for e in get_tree().get_nodes_in_group("enemies"):
+	for e: Node in get_tree().get_nodes_in_group(&"enemies"):
 		if is_instance_valid(e) and not e.is_queued_for_deletion() and e is Node2D:
-			if global_position.distance_to((e as Node2D).global_position) <= radius:
-				targets.append(e as Node2D)
-	for enemy in targets:
-		if is_instance_valid(enemy) and not enemy.is_queued_for_deletion() and enemy.has_method("take_damage"):
+			var enemy := e as Node2D
+			if global_position.distance_squared_to(enemy.global_position) <= radius_sq:
+				targets.append(enemy)
+	for enemy: Node2D in targets:
+		if is_instance_valid(enemy) and not enemy.is_queued_for_deletion() and enemy.has_method(&"take_damage"):
 			enemy.take_damage(dmg)
 
 
 func _spawn_evolution_ring(ring_color: Color, start_radius: float, end_radius: float, duration: float) -> void:
-	# Line2D.scale yerine draw_arc + top_level ile çiz -> yarıçap 270px olsa veya gemi dash yaparken esnese bile daire keskin kalır!
+	# Draw sharp top-level arcs so rings stay crisp at 270px radius and unaffected by ship dash squash-stretch.
 	var fx := Node2D.new()
 	fx.top_level = true
 	fx.global_position = global_position
@@ -581,6 +649,7 @@ func _spawn_evolution_burst() -> void:
 	)
 
 
+## Applies a permanent boss-reward card by [param upgrade_id] ([code]piercing[/code], [code]ricochet[/code], [code]dash_nova[/code], [code]rocket_core[/code], [code]overclock[/code], [code]nano_repair[/code]).
 func apply_upgrade(upgrade_id: String) -> void:
 	pickup_sfx.play()
 	match upgrade_id:
@@ -612,6 +681,7 @@ func _update_shoot_cooldown() -> void:
 	shoot_timer.wait_time = maxf(computed, min_floor)
 
 
+## Tracks space enemy kills for the Nano Repair upgrade, restoring +1 HP every 20 kills.
 func on_enemy_killed() -> void:
 	if not nano_repair_active:
 		return
@@ -624,13 +694,20 @@ func on_enemy_killed() -> void:
 
 
 func _trigger_dash_nova() -> void:
-	if explosion_scene:
-		var blast := explosion_scene.instantiate()
-		blast.global_position = global_position
-		blast.scale = Vector2(2.0, 2.0)
-		get_tree().current_scene.add_child(blast)
+	var root := get_tree().current_scene
+	if explosion_scene != null and root != null and get_tree().get_node_count_in_group(&"explosions") < Explosion.MAX_ACTIVE_EXPLOSIONS:
+		var blast := explosion_scene.instantiate() as CPUParticles2D
+		if blast != null:
+			blast.global_position = global_position
+			blast.scale = Vector2(2.0, 2.0)
+			root.add_child(blast)
 
-	for e in get_tree().get_nodes_in_group("enemies"):
-		if is_instance_valid(e) and not e.is_queued_for_deletion():
-			if global_position.distance_to(e.global_position) <= 125.0:
-				e.take_damage(2)
+	var targets: Array[Node2D] = []
+	for e: Node in get_tree().get_nodes_in_group(&"enemies"):
+		if is_instance_valid(e) and not e.is_queued_for_deletion() and e is Node2D:
+			var enemy := e as Node2D
+			if global_position.distance_squared_to(enemy.global_position) <= DASH_NOVA_RADIUS_SQ:
+				targets.append(enemy)
+	for enemy: Node2D in targets:
+		if is_instance_valid(enemy) and not enemy.is_queued_for_deletion() and enemy.has_method(&"take_damage"):
+			enemy.take_damage(2)

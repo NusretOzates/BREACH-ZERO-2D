@@ -1,11 +1,16 @@
 class_name Boss
 extends CharacterBody2D
-## 5 farklı Boss tasarımını, %50 altı Faz 2 öfkesini ve özel saldırı yapay zekasını yönetir.
+## Manages all five space boss encounters, their sub-50% HP Phase 2 rage escalation, and unique attack AI.
+## Lazy-loads only the active boss's diffuse, normal, and emission textures on [method _ready] to save boot VRAM.
 
+## Emitted immediately after queueing deletion when boss HP reaches zero.
 signal defeated(death_position: Vector2, score_value: int)
+## Emitted on spawn and whenever HP changes so the HUD boss bar stays synchronized.
 signal hp_changed(current_hp: int, max_hp_val: int)
+## Emitted whenever Hive Carrier or Apex Overlord spawns a flanking drone minion.
 signal minion_spawned(minion: Node2D)
 
+## Display titles for each of the five sector bosses, indexed by [member boss_index].
 const BOSS_NAMES: Array[String] = [
 	"THE SENTINEL",
 	"CRIMSON CHARGER",
@@ -13,10 +18,54 @@ const BOSS_NAMES: Array[String] = [
 	"PRISM CORE",
 	"APEX OVERLORD",
 ]
-# Ship tier upgrades after each boss defeat (Tier 1 vs Boss 1 -> Tier 5 vs Boss 5 -> Tier 6 for Loop 2).
+## Baseline Loop 1 hit points for each boss (scaled by ship tier progression and loop multiplier).
 const BOSS_BASE_HP: Array[int] = [70, 140, 220, 300, 440]
+## Lazy-loaded diffuse, normal, emission texture paths and specular shininess per boss archetype.
+const BOSS_ASSET_CONFIGS: Array[Dictionary] = [
+	{
+		"diffuse": "res://assets/sprites/space/boss1_sentinel.png",
+		"normal": "res://assets/sprites/maps/space/boss1_sentinel_normal.png",
+		"emission": "res://assets/sprites/maps/space/boss1_sentinel_emission.png",
+		"specular_shininess": 0.5,
+	},
+	{
+		"diffuse": "res://assets/sprites/space/boss2_crimson_charger.png",
+		"normal": "res://assets/sprites/maps/space/boss2_crimson_charger_normal.png",
+		"emission": "res://assets/sprites/maps/space/boss2_crimson_charger_emission.png",
+		"specular_shininess": 0.55,
+	},
+	{
+		"diffuse": "res://assets/sprites/space/boss3_hive_carrier.png",
+		"normal": "res://assets/sprites/maps/space/boss3_hive_carrier_normal.png",
+		"emission": "res://assets/sprites/maps/space/boss3_hive_carrier_emission.png",
+		"specular_shininess": 0.5,
+	},
+	{
+		"diffuse": "res://assets/sprites/space/boss4_prism_core.png",
+		"normal": "res://assets/sprites/maps/space/boss4_prism_core_normal.png",
+		"emission": "res://assets/sprites/maps/space/boss4_prism_core_emission.png",
+		"specular_shininess": 0.65,
+	},
+	{
+		"diffuse": "res://assets/sprites/space/boss5_apex_overlord.png",
+		"normal": "res://assets/sprites/maps/space/boss5_apex_overlord_normal.png",
+		"emission": "res://assets/sprites/maps/space/boss5_apex_overlord_emission.png",
+		"specular_shininess": 0.55,
+	},
+]
 
+const LASER_TELEGRAPH_TIME: float = 0.88
+const LASER_SWEEP_TIME: float = 1.55
+const LASER_HIT_RADIUS: float = 18.0
+
+## Dash combo phases used by Crimson Charger and Apex Overlord.
+enum ChargeState { CHASE, AIM, DASH, STUN }
+## Sweeping laser beam phases used by The Sentinel and Apex Overlord.
+enum LaserState { IDLE, TELEGRAPH, SWEEP }
+
+## Hostile energy bullet scene used by boss fans, rings, spirals, and dash wakes.
 @export var enemy_bullet_scene: PackedScene
+## Drone enemy scene spawned by Hive Carrier and Apex Overlord.
 @export var drone_scene: PackedScene
 
 var boss_index: int = 0
@@ -34,20 +83,15 @@ var _fan_toggle: bool = false
 var _flash_tween: Tween = null
 var _hit_shield: float = 0.0
 var _shader_time: float = 0.0
+var _active_shader_material: ShaderMaterial = null
 
-# Dash combo state (Crimson Charger & Apex Overlord)
-enum ChargeState { CHASE, AIM, DASH, STUN }
-var _charge_state := ChargeState.CHASE
+var _charge_state: ChargeState = ChargeState.CHASE
 var _charge_timer: float = 1.4
 var _charge_dir: Vector2 = Vector2.RIGHT
 var _dashes_remaining: int = 2
 var _wake_timer: float = 0.0
 
-# Sweeping Laser Beam state (The Sentinel & Apex Overlord)
-enum LaserState { IDLE, TELEGRAPH, SWEEP }
-const LASER_TELEGRAPH_TIME := 0.88
-const LASER_SWEEP_TIME := 1.55
-var _laser_state := LaserState.IDLE
+var _laser_state: LaserState = LaserState.IDLE
 var _laser_timer: float = 0.0
 var _laser_cooldown: float = 2.0
 var _laser_angle: float = 0.0
@@ -56,16 +100,13 @@ var _laser_sweep_speed: float = 1.18
 var _laser_twin: bool = false
 var _laser_canvas: Node2D = null
 
-# Offset Double Ring state (Hive Carrier)
 var _pending_ring_timer: float = -1.0
 
-# Phase-Blink Teleport state (Prism Core & Apex Overlord)
 var _blink_cooldown: float = 4.2
 var _blink_telegraph_timer: float = -1.0
 var _blink_target: Vector2 = Vector2.ZERO
 var _blink_marker: Line2D = null
 
-# Apex Overlord Phase 2 dynamic 3-mode cycle
 var _overlord_mode: int = 0
 var _overlord_mode_timer: float = 4.2
 var _overlord_phase2_init: bool = false
@@ -80,8 +121,9 @@ var _overlord_phase2_init: bool = false
 @onready var aim_line: Line2D = $AimLine
 
 
+## Configures boss archetype [param index], target [param player_target], and loop [param hp_multiplier] before tree entry.
 func setup(index: int, player_target: Node2D, hp_multiplier: float = 1.0) -> void:
-	boss_index = index % 5
+	boss_index = posmod(index, BOSS_NAMES.size())
 	target = player_target
 	max_hp = int(BOSS_BASE_HP[boss_index] * hp_multiplier)
 	hp = max_hp
@@ -92,16 +134,52 @@ func _ready() -> void:
 	aim_line.visible = false
 	for i in range(visuals.size()):
 		visuals[i].visible = (i == boss_index)
+	_load_active_boss_textures()
 	_create_laser_nodes()
 	hp_changed.emit(hp, max_hp)
 
 
+## Returns [code]true[/code] once the boss drops to or below 50% of [member max_hp].
 func is_phase_two() -> bool:
 	return hp * 2 <= max_hp
 
 
+## Returns the uppercase display title for the active [member boss_index].
 func get_boss_name() -> String:
 	return BOSS_NAMES[boss_index]
+
+
+## Returns the currently active boss visual subtree (used to duplicate only the defeated boss's wreck).
+func get_active_visual() -> Node2D:
+	if boss_index >= 0 and boss_index < visuals.size():
+		return visuals[boss_index]
+	return null
+
+
+func _load_active_boss_textures() -> void:
+	_active_shader_material = null
+	if boss_index < 0 or boss_index >= visuals.size():
+		return
+	var spr := visuals[boss_index].get_node_or_null("Sprite2D") as Sprite2D
+	if spr == null:
+		return
+	var cfg: Dictionary = BOSS_ASSET_CONFIGS[boss_index]
+	var diffuse_tex := load(String(cfg["diffuse"])) as Texture2D
+	var normal_tex := load(String(cfg["normal"])) as Texture2D
+	var emission_tex := load(String(cfg["emission"])) as Texture2D
+	if diffuse_tex != null:
+		var canvas_tex := CanvasTexture.new()
+		canvas_tex.diffuse_texture = diffuse_tex
+		canvas_tex.normal_texture = normal_tex
+		canvas_tex.specular_shininess = float(cfg["specular_shininess"])
+		spr.texture = canvas_tex
+	if spr.material is ShaderMaterial:
+		_active_shader_material = spr.material as ShaderMaterial
+		_active_shader_material.set_shader_parameter(&"normal_map_tex", normal_tex)
+		_active_shader_material.set_shader_parameter(&"emission_mask", emission_tex)
+		_active_shader_material.set_shader_parameter(&"rage_amount", 0.0)
+		_active_shader_material.set_shader_parameter(&"emission_pulse", 1.2)
+		_active_shader_material.set_shader_parameter(&"hit_shield", 0.0)
 
 
 func _create_laser_nodes() -> void:
@@ -125,18 +203,12 @@ func _clear_blink_marker() -> void:
 	_blink_marker = null
 
 
-func _get_active_shader_material() -> ShaderMaterial:
-	if boss_index < 0 or boss_index >= visuals.size():
-		return null
-	var spr := visuals[boss_index].get_node_or_null("Sprite2D") as Sprite2D
-	if spr and spr.material is ShaderMaterial:
-		return spr.material as ShaderMaterial
-	return null
+func _get_laser_beam_length() -> float:
+	return get_viewport_rect().size.length() + 100.0
 
 
 func _process(delta: float) -> void:
-	var mat := _get_active_shader_material()
-	if mat == null:
+	if _active_shader_material == null:
 		return
 	_shader_time += delta
 	var hp_ratio := float(hp) / float(maxi(max_hp, 1))
@@ -144,9 +216,9 @@ func _process(delta: float) -> void:
 	var pulse_speed := lerpf(3.0, 11.5, rage)
 	var pulse := lerpf(0.8, 1.85, rage) + sin(_shader_time * pulse_speed) * lerpf(0.35, 0.95, rage)
 	_hit_shield = maxf(0.0, _hit_shield - delta * 4.5)
-	mat.set_shader_parameter("rage_amount", rage)
-	mat.set_shader_parameter("emission_pulse", pulse)
-	mat.set_shader_parameter("hit_shield", _hit_shield)
+	_active_shader_material.set_shader_parameter(&"rage_amount", rage)
+	_active_shader_material.set_shader_parameter(&"emission_pulse", pulse)
+	_active_shader_material.set_shader_parameter(&"hit_shield", _hit_shield)
 
 
 func _physics_process(delta: float) -> void:
@@ -181,9 +253,7 @@ func _get_lead_dir(projectile_speed: float) -> Vector2:
 	return dir.normalized() if dir.length_squared() > 0.001 else Vector2.RIGHT
 
 
-# ==============================================================================
-# BOSS 1: THE SENTINEL — Staggered Fans + Telegraphed 64° Sweeping Laser Beam
-# ==============================================================================
+## Boss 1 (The Sentinel): fires staggered bullet fans and periodic telegraphed sweeping laser beams.
 func _ai_sentinel(delta: float) -> void:
 	var p2 := is_phase_two()
 	var dir := (target.global_position - global_position).normalized()
@@ -230,14 +300,14 @@ func _start_sweeping_laser(twin: bool, sweep_rad_per_sec: float) -> void:
 
 func _process_sweeping_laser(delta: float) -> void:
 	_laser_timer -= delta
-	var beam_len := 1350.0
+	var beam_len := _get_laser_beam_length()
 
 	if _laser_state == LaserState.TELEGRAPH:
 		if _laser_timer <= 0.0:
 			_laser_state = LaserState.SWEEP
 			_laser_timer = LASER_SWEEP_TIME
 			var root := get_tree().current_scene
-			if root.has_method("play_enemy_shoot_sfx"):
+			if root != null and root.has_method(&"play_enemy_shoot_sfx"):
 				root.play_enemy_shoot_sfx(0.50, 0.60)
 	elif _laser_state == LaserState.SWEEP:
 		_laser_angle += _laser_sweep_dir * _laser_sweep_speed * delta
@@ -245,7 +315,7 @@ func _process_sweeping_laser(delta: float) -> void:
 		var dir1 := Vector2.RIGHT.rotated(_laser_angle)
 		var start1 := global_position + dir1 * 28.0
 		var end1 := global_position + dir1 * beam_len
-		# Son 0.14s kapanış animasyonu hariç tam kırmızı ışın hasar verir
+		# Deal damage throughout the full sweep except the final 0.14s power-down fade.
 		if _laser_timer > 0.14:
 			_check_laser_hit(start1, end1)
 			if _laser_twin:
@@ -270,10 +340,9 @@ func _on_laser_canvas_draw() -> void:
 
 func _draw_single_laser(dir: Vector2) -> void:
 	var start_pt := global_position + dir * 28.0
-	var max_len := 1350.0
+	var max_len := _get_laser_beam_length()
 
 	if _laser_state == LaserState.TELEGRAPH:
-		# Belirsiz, kesik ve titreşen kırmızı ışın -> doldukça birleşip tam kırmızıya yaklaşır!
 		var p := clampf(1.0 - (_laser_timer / LASER_TELEGRAPH_TIME), 0.0, 1.0)
 		var flicker := 0.45 + 0.55 * absf(sin(_laser_timer * lerpf(18.0, 56.0, p)))
 		var alpha := clampf(lerpf(0.14, 0.92, pow(p, 1.15)) * flicker, 0.06, 0.96)
@@ -281,7 +350,6 @@ func _draw_single_laser(dir: Vector2) -> void:
 		var dash_len := lerpf(16.0, 120.0, p * p)
 		var gap_len := lerpf(46.0, 2.0, p)
 		var step := dash_len + gap_len
-		# Kesik parçaların hafif akması enerji yüklenme hissi verir
 		var offset := fmod((1.0 - p) * 260.0, step)
 		var dist := -offset
 		var outer_col := Color(1.0, 0.06, 0.10, alpha * 0.38)
@@ -295,18 +363,15 @@ func _draw_single_laser(dir: Vector2) -> void:
 				_laser_canvas.draw_line(pa, pb, outer_col, core_w * 2.4, true)
 				_laser_canvas.draw_line(pa, pb, inner_col, core_w, true)
 			dist += step
-		# Boss namlusunda büyüyen kırmızı şarj çekirdeği
 		var orb_r := lerpf(4.0, 15.0, p)
 		_laser_canvas.draw_circle(start_pt, orb_r * 1.45, Color(1.0, 0.08, 0.12, alpha * 0.45))
 		_laser_canvas.draw_circle(start_pt, orb_r * 0.65, Color(1.0, 0.72, 0.72, alpha * 0.85))
 	elif _laser_state == LaserState.SWEEP:
-		# Tam kırmızıya ulaştı — kesintisiz, parlak ve hasar veren ışın!
 		var end_pt := start_pt + dir * max_len
 		var power_scale := 1.0
 		if _laser_timer < 0.16:
 			power_scale = clampf(_laser_timer / 0.16, 0.0, 1.0)
 		elif _laser_timer > LASER_SWEEP_TIME - 0.10:
-			# Ateşleme anında anlık parlama patlaması (ignition pop!)
 			power_scale = 1.25
 		var pulse := 1.0 + sin(_laser_timer * 44.0) * 0.12
 		var w := power_scale * pulse
@@ -318,16 +383,14 @@ func _draw_single_laser(dir: Vector2) -> void:
 
 
 func _check_laser_hit(start_pt: Vector2, end_pt: Vector2) -> void:
-	if not is_instance_valid(target) or not target.has_method("take_hit"):
+	if not is_instance_valid(target) or not target.has_method(&"take_hit"):
 		return
 	var closest := Geometry2D.get_closest_point_to_segment(target.global_position, start_pt, end_pt)
-	if closest.distance_to(target.global_position) <= 18.0:
+	if closest.distance_squared_to(target.global_position) <= LASER_HIT_RADIUS * LASER_HIT_RADIUS:
 		target.take_hit()
 
 
-# ==============================================================================
-# BOSS 2: CRIMSON CHARGER — 2-Dash / 3-Dash Combo + Fiery Wake Projectiles
-# ==============================================================================
+## Boss 2 (Crimson Charger): chains 2-dash (P1) or 3-dash (P2) lead-aimed charges shedding orthogonal wake shots.
 func _ai_charger(delta: float, chase_speed: float = 115.0, burst_on_stop: bool = false) -> void:
 	var p2 := is_phase_two()
 	_charge_timer -= delta
@@ -382,9 +445,7 @@ func _enter_charge_aim() -> void:
 	aim_line.visible = true
 
 
-# ==============================================================================
-# BOSS 3: HIVE CARRIER — Offset Double Rings + Flanking Drones + Lead Burst (P2)
-# ==============================================================================
+## Boss 3 (Hive Carrier): strafes at medium range while deploying flanking drones, offset double rings, and P2 lead fans.
 func _ai_carrier(delta: float) -> void:
 	var p2 := is_phase_two()
 	var dir := (target.global_position - global_position).normalized()
@@ -417,9 +478,7 @@ func _ai_carrier(delta: float) -> void:
 			_fire_fan(_get_lead_dir(360.0), 3, 12.0, 360.0)
 
 
-# ==============================================================================
-# BOSS 4: PRISM CORE — Reversing Spirals + Phase-Blink Teleport + Quad P2
-# ==============================================================================
+## Boss 4 (Prism Core): fires reversing 2-arm (P1) or 4-arm (P2) spirals punctuated by telegraphed Phase-Blink teleports.
 func _ai_prism(delta: float) -> void:
 	var p2 := is_phase_two()
 	if _process_blink(delta, true):
@@ -508,9 +567,7 @@ func _process_blink(delta: float, burst_after: bool) -> bool:
 	return true
 
 
-# ==============================================================================
-# BOSS 5: APEX OVERLORD — Phase 1 Dash/Fan -> Phase 2 Dynamic 3-Mode Cycle
-# ==============================================================================
+## Boss 5 (Apex Overlord): opens with dashes and 5-shot fans (P1), then cycles Blink+Twin Lasers, 3-arm Vortex+Drones, and Triple Dash+Nova (P2).
 func _ai_overlord(delta: float) -> void:
 	if not is_phase_two():
 		_ai_charger(delta, 100.0, false)
@@ -521,7 +578,6 @@ func _ai_overlord(delta: float) -> void:
 				_fire_fan(_get_lead_dir(360.0), 5, 13.0, 360.0)
 		return
 
-	# Phase 2 (<50% HP): Cycle between 3 threatening attack modes!
 	if not _overlord_phase2_init:
 		_overlord_phase2_init = true
 		aim_line.visible = false
@@ -559,14 +615,12 @@ func _ai_overlord(delta: float) -> void:
 
 	match _overlord_mode:
 		0:
-			# Mode 0: Blink + Twin Sweeping Lasers
 			_laser_cooldown -= delta
 			if _laser_cooldown <= 0.0:
 				_laser_cooldown = 99.0
 				_overlord_mode_timer = 0.15
 				_start_sweeping_laser(true, 1.18)
 		1:
-			# Mode 1: Accelerating 3-Arm Vortex Spiral + Flanking Drones
 			var dir := (target.global_position - global_position).normalized()
 			velocity = dir * 105.0
 			move_and_slide()
@@ -582,7 +636,6 @@ func _ai_overlord(delta: float) -> void:
 				_secondary_timer = 0.0
 				_spawn_flanking_minions(2)
 		2:
-			# Mode 2: Triple Relentless Dash + Radial Nova on every stop
 			_ai_charger(delta, 115.0, true)
 
 
@@ -602,35 +655,51 @@ func _fire_ring(count: int, spd: float, angle_offset: float = 0.0) -> void:
 func _spawn_enemy_bullet(dir: Vector2, spd: float) -> void:
 	if enemy_bullet_scene == null:
 		return
-	var b := enemy_bullet_scene.instantiate()
+	var root := get_tree().current_scene
+	if root == null:
+		return
+	var b := enemy_bullet_scene.instantiate() as EnemyBullet
+	if b == null:
+		return
 	b.global_position = global_position + dir * 28.0
 	b.direction = dir
 	b.speed = spd
 	b.rotation = dir.angle()
-	var root := get_tree().current_scene
 	root.add_child(b)
-	if root.has_method("play_enemy_shoot_sfx"):
+	b.reset_physics_interpolation()
+	if root.has_method(&"play_enemy_shoot_sfx"):
 		root.play_enemy_shoot_sfx(0.76, 0.94)
 
 
 func _spawn_flanking_minions(count: int) -> void:
 	if drone_scene == null or not is_instance_valid(target):
 		return
+	var root := get_tree().current_scene
+	if root == null:
+		return
+	var active_count := get_tree().get_node_count_in_group(&"enemies")
 	var to_player := (target.global_position - global_position).normalized()
 	var perp := to_player.orthogonal()
 	var view := get_viewport_rect().size
 	for i in range(count):
+		if active_count >= Enemy.MAX_ACTIVE_ENEMIES:
+			break
 		var side := -1.0 if (i % 2 == 0) else 1.0
 		var spawn_pos := (global_position + perp * side * 95.0 + to_player * 24.0).clamp(Vector2(28, 28), view - Vector2(28, 28))
-		var m := drone_scene.instantiate()
+		var m := drone_scene.instantiate() as Enemy
+		if m == null:
+			continue
 		m.global_position = spawn_pos
 		m.target = target
 		m.scale = Vector2(0.76, 0.76)
 		m.speed = 250.0
-		get_tree().current_scene.add_child(m)
+		root.add_child(m)
+		m.reset_physics_interpolation()
+		active_count += 1
 		minion_spawned.emit(m)
 
 
+## Applies [param amount] damage, triggering the Fresnel shield flash or freeing the boss and emitting [signal defeated].
 func take_damage(amount: int = 1) -> void:
 	if is_queued_for_deletion():
 		return
@@ -644,10 +713,10 @@ func take_damage(amount: int = 1) -> void:
 		queue_free()
 		defeated.emit(global_position, score_value)
 	else:
-		if _get_active_shader_material() != null:
+		if _active_shader_material != null:
 			_hit_shield = 1.0
 		else:
-			if _flash_tween:
+			if is_instance_valid(_flash_tween):
 				_flash_tween.kill()
 			modulate = Color(2.3, 2.3, 2.3, 1.0)
 			_flash_tween = create_tween()

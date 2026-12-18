@@ -1,14 +1,15 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/mini_boss_enemy.gd" id="1_script"]
 [ext_resource type="PackedScene" path="res://scenes/enemy_bullet.tscn" id="2_ebullet"]
 [ext_resource type="PackedScene" path="res://scenes/enemy.tscn" id="3_drone"]
-[ext_resource type="Texture2D" path="res://assets/sprites/space/boss1_sentinel.png" id="4_tex"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_mini"]
 radius = 21.0
 
 [node name="MiniBossEnemy" type="CharacterBody2D" groups=["enemies"]]
+collision_layer = 64
+collision_mask = 96
 motion_mode = 1
 script = ExtResource("1_script")
 enemy_bullet_scene = ExtResource("2_ebullet")
@@ -39,7 +40,6 @@ color = Color(1, 0.65, 0.2, 0.85)
 [node name="Sprite2D" type="Sprite2D" parent="Visual"]
 texture_filter = 6
 scale = Vector2(0.033, 0.033)
-texture = ExtResource("4_tex")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
 shape = SubResource("CircleShape2D_mini")

@@ -1,9 +1,12 @@
+class_name EnemyBullet
 extends Area2D
-## Boss'ların ateşlediği kırmızı enerji mermisi.
-## Oyuncuya çarptığında player.take_hit() çağırır ve yok olur.
+## Hostile red energy projectile fired by Bosses and Mini-Boss enemies.
+## Calls [method Player.take_hit] on impact and frees itself when damage registers or when leaving screen.
 
+## Forward travel speed in pixels per second.
 @export var speed: float = 340.0
 
+## Normalized travel direction assigned by the firing enemy.
 var direction: Vector2 = Vector2.RIGHT
 var _lifetime: float = 6.0
 
@@ -22,7 +25,7 @@ func _physics_process(delta: float) -> void:
 func _on_body_entered(body: Node2D) -> void:
 	if is_queued_for_deletion() or body.is_queued_for_deletion():
 		return
-	if body.has_method("take_hit"):
+	if body.has_method(&"take_hit"):
 		if body.take_hit():
 			queue_free()
 
